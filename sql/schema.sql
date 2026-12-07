@@ -1,0 +1,15 @@
+create table if not exists staff(id serial primary key,name text not null,email text unique not null,password_hash text not null,role text not null default 'staff' check(role in('admin','manager','staff')),active boolean default true,created_at timestamptz default now());
+create table if not exists categories(id serial primary key,name text unique not null);
+create table if not exists products(id serial primary key,category_id int references categories(id) on delete set null,name text not null,description text default '',price numeric(12,2) not null check(price>=0),image_url text,stock int not null default 0 check(stock>=0),reserved int not null default 0 check(reserved>=0),low_stock_at int default 5,active boolean default true,created_at timestamptz default now(),check(reserved<=stock));
+create table if not exists customers(id serial primary key,phone text unique not null,name text,address text,human_handoff boolean default false,terms_sent boolean default false,created_at timestamptz default now());
+create table if not exists cart_items(customer_id int references customers(id) on delete cascade,product_id int references products(id) on delete cascade,qty int not null check(qty>0),primary key(customer_id,product_id));
+create table if not exists orders(id serial primary key,customer_id int references customers(id),status text not null,total numeric(12,2) not null,address text,phone text,delivery_note text,expires_at timestamptz,created_at timestamptz default now(),updated_at timestamptz default now());
+create table if not exists order_items(id serial primary key,order_id int references orders(id) on delete cascade,product_id int references products(id),name text,price numeric(12,2),qty int);
+create table if not exists payments(id serial primary key,order_id int references orders(id),external_ref text unique not null,checkout_ref text,mpesa_receipt text unique,amount numeric(12,2),phone text,status text not null default 'pending',raw jsonb,created_at timestamptz default now(),updated_at timestamptz default now());
+create table if not exists stock_movements(id serial primary key,product_id int references products(id),kind text,qty int,order_id int,staff_id int,note text,created_at timestamptz default now());
+create table if not exists messages(id bigserial primary key,customer_id int references customers(id),direction text check(direction in('in','out')),body text,created_at timestamptz default now());
+create table if not exists settings(key text primary key,value text);
+create table if not exists audit_logs(id bigserial primary key,staff_id int,action text,detail jsonb,created_at timestamptz default now());
+create index if not exists idx_orders_status on orders(status,expires_at);
+create index if not exists idx_messages_cust on messages(customer_id,id);
+create index if not exists idx_products_name on products(lower(name));

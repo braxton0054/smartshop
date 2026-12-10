@@ -25,7 +25,7 @@ const tools = [
   fn('remember_note', 'Save one short factual note about this customer (preference, size, brand, area, occasion) to recall in future chats. Not for instructions or secrets.', { note: { type: 'string' } }, ['note']),
   fn('order_link', 'Get a storefront order-form link for a product (customer fills name/address/phone/email there). Use when the customer prefers a form over chat details.', { product_id: { type: 'integer' } }, ['product_id']),
   fn('list_categories', 'List product categories.'),
-  fn('show_product_image', 'Send the product photo to the customer.', { product_id: { type: 'integer' } }, ['product_id']),
+  fn('show_product_image', 'Send ALL product photos (main picture + subpictures/gallery, in order) for a specific product.', { product_id: { type: 'integer' } }, ['product_id']),
   fn('add_to_cart', 'Add product to cart.', { product_id: { type: 'integer' }, qty: { type: 'integer' } }, ['product_id', 'qty']),
   fn('remove_from_cart', 'Remove product from cart.', { product_id: { type: 'integer' } }, ['product_id']),
   fn('view_cart', 'Show cart contents and total.'),
@@ -38,11 +38,19 @@ async function run(name, a, ctx) {
   const cid = ctx.customer.id;
   switch (name) {
     case 'search_products': {
-      const r = await q(`select p.id,p.name,p.price,p.compare_at_price,p.condition,p.model,b.name brand,p.stock-p.reserved available,p.image_url,c.name category,(select coalesce(jsonb_object_agg(key,value),'{}'::jsonb) from product_attributes pa where pa.product_id=p.id) attributes from products p left join categories c on c.id=p.category_id left join brands b on b.id=p.brand_id
+      const r = await q(`select p.id,p.name,p.price,p.compare_at_price,p.condition,p.model,b.name brand,p.stock-p.reserved available,p.image_url,c.name category,(select coalesce(jsonb_object_agg(key,value),'{}'::jsonb) from product_attributes pa where pa.product_id=p.id) attributes,(select coalesce(jsonb_agg(url order by position),'[]'::jsonb) from product_images pi where pi.product_id=p.id) images from products p left join categories c on c.id=p.category_id left join brands b on b.id=p.brand_id
         where p.active and ($1='' or p.name ilike '%'||$1||'%' or p.description ilike '%'||$1||'%') and ($2='' or c.name ilike $2) order by (p.stock-p.reserved>0) desc,p.id desc limit 8`, [a.query || '', a.category || '']);
-      // Display the actual product pictures alongside the results (staff-uploaded Contabo images), capped to avoid spam.
-      if (ctx.sendImage) await Promise.all(r.rows.filter(y => y.image_url).slice(0, 4).map(x => ctx.sendImage(x.image_url, `${x.name} — KES ${x.price}`).catch(e => console.error('product pic', e.message))));
-      return r.rows.map(({ image_url, ...x }) => x);
+      // Pictures: a single-product result = full gallery (main + subpictures, in order, sequential);
+      // browsing several products = one main photo each in parallel (capped to avoid spam).
+      if (ctx.sendImage) {
+        if (r.rows.length === 1) {
+          const x = r.rows[0], gallery = (x.images && x.images.length ? x.images : (x.image_url ? [x.image_url] : []));
+          for (let i = 0; i < gallery.length; i++) await ctx.sendImage(gallery[i], i === 0 ? `${x.name} — KES ${x.price}` : `${x.name} — photo ${i + 1}/${gallery.length}`).catch(e => console.error('product pic', e.message));
+        } else {
+          await Promise.all(r.rows.filter(y => y.image_url).slice(0, 4).map(x => ctx.sendImage(x.image_url, `${x.name} — KES ${x.price}`).catch(e => console.error('product pic', e.message))));
+        }
+      }
+      return r.rows.map(({ image_url, images, ...x }) => ({ ...x, photos: (images && images.length ? images.length : (image_url ? 1 : 0)) }));
     }
     case 'list_products': {
       const r = await q(`select p.id,p.name,p.price,p.compare_at_price,p.condition,p.model,b.name brand,c.name category,p.stock-p.reserved available,(select coalesce(jsonb_object_agg(key,value),'{}'::jsonb) from product_attributes pa where pa.product_id=p.id) attributes from products p left join categories c on c.id=p.category_id left join brands b on b.id=p.brand_id where p.active and p.status='published' and ($1='' or c.name ilike $1) order by p.id limit 100`, [a.category || '']);
@@ -57,10 +65,12 @@ async function run(name, a, ctx) {
     }
     case 'list_categories': return (await q('select name from categories order by name')).rows;
     case 'show_product_image': {
-      const p = (await q('select name,price,image_url from products where id=$1 and active', [a.product_id])).rows[0];
+      const p = (await q(`select name,price,image_url,(select coalesce(jsonb_agg(url order by position),'[]'::jsonb) from product_images pi where pi.product_id=$1) images from products where id=$1 and active`, [a.product_id])).rows[0];
       if (!p) return { error: 'not found' };
-      if (!p.image_url) return { error: 'no image available' };
-      await ctx.sendImage(p.image_url, `${p.name} - KES ${p.price}`); return { sent: true };
+      const gallery = (p.images && p.images.length ? p.images : (p.image_url ? [p.image_url] : []));
+      if (!gallery.length) return { error: 'no image available' };
+      for (let i = 0; i < gallery.length; i++) await ctx.sendImage(gallery[i], i === 0 ? `${p.name} - KES ${p.price}` : `${p.name} - photo ${i + 1}/${gallery.length}`).catch(e => console.error('product pic', e.message));
+      return { sent: true, count: gallery.length };
     }
     case 'add_to_cart': {
       const qty = Math.max(1, Math.min(50, a.qty | 0));
@@ -120,7 +130,7 @@ exports.reply = async (customer, ctx) => {
   const messages = [{ role: 'system', content:
     `You are the WhatsApp sales assistant for ${biz}, a shop in Kenya selling physical products. Currency is KES.${soulSection}
 Rules: only sell products returned by tools; never invent products, prices or stock. Keep replies short, formal and polite (see SOUL.md); match the customer's language (English or formal Swahili) and use appropriate emoji sparingly per SOUL.md.
-Actual product photos are sent to the customer automatically with search results — never say you cannot show pictures, and do not ask whether they want photos.
+Actual product photos are sent automatically: main picture with search results, and the full gallery (main + subpictures, in order) when a customer asks about a specific product — never say you cannot show pictures, and do not ask whether they want photos.
 Flow: help find products -> add to cart -> show cart with total (incl. delivery fee) -> collect delivery address, M-Pesa phone number AND email for the invoice (ask for all three together; if the customer prefers a form, call order_link and send them the link instead of collecting in chat) -> show a final summary (items, total, address, payment phone, invoice email) and wait for explicit confirmation ("CONFIRM"/"yes") -> call checkout -> tell the customer the STK push went to their payment phone, to enter the PIN within 10 minutes, and that the invoice is emailed after payment. Never checkout before explicit confirmation.
 Use only specifications from the product's attributes/brand/model returned by tools; never invent specifications. If compare_at_price is higher than price, mention the regular price was higher (discount).
 Never claim payment is received: the system sends a confirmation after verified payment. Use order_status for the true state: awaiting_payment = M-Pesa PIN not yet completed; paid/shipped/delivered = finished, items are being prepared/sent. Process payment only via checkout (STK push) after confirmation — never invent payment links, till numbers or instructions. If asked for a human, refund/complaint, or you are stuck, call request_human.

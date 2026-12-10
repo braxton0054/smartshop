@@ -11,6 +11,20 @@ async function api(p, o = {}) {
 }
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3000); }
 const tryit = async f => { try { return await f(); } catch (e) { toast(e.message); } };
+const ic = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const ICONS = {
+  Overview: ic('<path d="M3 11l9-8 9 8"/><path d="M5 9.5V20h14V9.5"/>'),
+  Orders: ic('<path d="M6 8h15l-1.5 9h-12z"/><path d="M6 8L5 4H2"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>'),
+  Customers: ic('<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.1"/><path d="M17 15.2c2.3.5 4 2.1 4 4.8"/>'),
+  Chats: ic('<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z"/>'),
+  Products: ic('<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>'),
+  Inventory: ic('<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>'),
+  Payments: ic('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>'),
+  Staff: ic('<circle cx="10" cy="8" r="3.5"/><path d="M4 20c0-3 2.5-5 6-5 1.2 0 2.3.2 3.2.7"/><path d="M15.5 17.5l2 2 4-4.5"/>'),
+  Settings: ic('<path d="M4 8h9M19 8h1M4 16h3M13 16h7"/><circle cx="16" cy="8" r="2.2"/><circle cx="10" cy="16" r="2.2"/>'),
+  Audit: ic('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>'),
+  More: ic('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'),
+};
 const tag = s => `<span class="tag ${esc(s)}">${esc(s)}</span>`;
 const table = (cols, rows) => `<div class="wrap card"><table><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr>${rows.join('') || `<tr><td colspan="${cols.length}"><span class="empty">No records yet</span></td></tr>`}</table></div>`;
 function form(title, fields, onSubmit) {
@@ -36,7 +50,7 @@ function form(title, fields, onSubmit) {
 const pages = {
   async Overview(v) {
     const s = await api('/stats');
-    v.innerHTML = `<div class="grid">${[['Revenue today', s.today.revenue, 'kes'], ['Orders today', s.today.orders, ''], ['Total revenue', s.all.revenue, 'kes'], ['To fulfil', s.toFulfil, ''], ['Customers', s.customers, '']].map(x => `<div class="card stat"><span>${x[0]}</span><b data-count="${x[1]}" ${x[2] ? 'data-fmt="kes"' : ''}>${x[2] ? kes(x[1]) : esc(x[1])}</b></div>`).join('')}</div>
+    v.innerHTML = `<div class="grid">${[['Revenue today', s.today.revenue, 'kes', ic('<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/>')], ['Orders today', s.today.orders, '', ICONS.Orders], ['Total revenue', s.all.revenue, 'kes', ic('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>')], ['To fulfil', s.toFulfil, '', ic('<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 5-5.5"/>')], ['Customers', s.customers, '', ICONS.Customers]].map(x => `<div class="card stat"><span class="sic">${x[3]}</span><span>${x[0]}</span><b data-count="${x[1]}" ${x[2] ? 'data-fmt="kes"' : ''}>${x[2] ? kes(x[1]) : esc(x[1])}</b></div>`).join('')}</div>
     <div class="card"><b>Sales (14 days)</b><canvas id="ch" role="img" aria-label="Revenue chart for the last 14 days"></canvas></div><div class="grid" style="margin-top:14px"><div class="card"><b>Low stock</b>${s.low.map(p => `<p>${esc(p.name)} — <b>${p.available}</b></p>`).join('') || '<p>All good</p>'}</div><div class="card"><b>Top products</b>${s.top.map(p => `<p>${esc(p.name)} — ${p.qty} sold</p>`).join('') || '<p>No sales yet</p>'}</div></div>`;
     // count-up numbers (skipped under reduced motion)
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) v.querySelectorAll('[data-count]').forEach(el => { const target = Number(el.dataset.count) || 0, isKes = el.dataset.fmt === 'kes', t0 = performance.now(); const tick = t => { const p = Math.min(1, (t - t0) / 750), e = 1 - Math.pow(1 - p, 3), val = Math.round(target * e); el.textContent = isKes ? kes(val) : val.toLocaleString('en-KE'); if (p < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
@@ -207,7 +221,7 @@ function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.
 function boot(u) {
   me = u; $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#who').textContent = u.name + ' · ' + u.role[0].toUpperCase() + u.role.slice(1);
   const items = Object.entries(menu).filter(([r]) => RANK[u.role] >= RANK[r]).flatMap(([, v]) => v);
-  $('#nav').innerHTML = items.map(i => `<a href="#" tabindex="0">${i}</a>`).join(''); $('#nav').onclick = e => { if (e.target.tagName === 'A') { e.preventDefault(); go(e.target.textContent.trim()); } }; $('#nav').onkeydown = e => { if (e.target.tagName === 'A' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(e.target.textContent.trim()); } }; $('#mnav').innerHTML = [['Overview', 'Overview'], ['Orders', 'Orders'], RANK[me.role] >= 2 ? ['Products', 'Products'] : ['Customers', 'Customers'], ['Chats', 'Chats']].map(x => `<a href="#" data-p="${x[0]}">${x[1]}</a>`).join('') + '<a href="#" id="mmore">More</a>'; $('#mnav').onclick = e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); if (a.id === 'mmore') { const o = $('#side').classList.toggle('open'); $('#scrim').classList.toggle('hidden', !o); } else go(a.dataset.p); }; { const _h = decodeURIComponent(location.hash.slice(1)); go(items.includes(_h) ? _h : 'Overview'); }
+  $('#nav').innerHTML = items.map(i => `<a href="#" tabindex="0">${ICONS[i] || ''}${i}</a>`).join(''); $('#nav').onclick = e => { if (e.target.tagName === 'A') { e.preventDefault(); go(e.target.textContent.trim()); } }; $('#nav').onkeydown = e => { if (e.target.tagName === 'A' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(e.target.textContent.trim()); } }; $('#mnav').innerHTML = [['Overview', 'Overview'], ['Orders', 'Orders'], RANK[me.role] >= 2 ? ['Products', 'Products'] : ['Customers', 'Customers'], ['Chats', 'Chats']].map(x => `<a href="#" data-p="${x[0]}">${ICONS[x[0]] || ''}${x[1]}</a>`).join('') + `<a href="#" id="mmore">${ICONS.More}More</a>`; $('#mnav').onclick = e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); if (a.id === 'mmore') { const o = $('#side').classList.toggle('open'); $('#scrim').classList.toggle('hidden', !o); } else go(a.dataset.p); }; { const _h = decodeURIComponent(location.hash.slice(1)); go(items.includes(_h) ? _h : 'Overview'); }
 }
 $('#lf').onsubmit = async e => { e.preventDefault(); try { boot(await api('/auth/login', { method: 'POST', body: { email: $('#le').value, password: $('#lp').value } })); } catch (x) { $('#lerr').textContent = x.message; } };
 $('#out').onclick = async () => { await api('/auth/logout', { method: 'POST' }); try { history.replaceState(null, '', location.pathname); } catch {} showLogin(); };

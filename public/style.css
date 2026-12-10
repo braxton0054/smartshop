@@ -23,6 +23,7 @@
     --red-bg:#3d1518; --red-tx:#ff9d97; --amber-bg:#3a2f0b; --amber-tx:#f5d76e;
     --sh1:0 1px 2px rgba(0,0,0,.35); --sh2:0 10px 28px rgba(0,0,0,.5);
   }
+  .btn{box-shadow:0 2px 10px rgba(0,0,0,.35)}
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -135,10 +136,10 @@ img.th{width:44px;height:44px;object-fit:cover;border-radius:10px;display:block}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#17202e;color:#fff;padding:11px 18px;border-radius:99px;box-shadow:var(--sh2);display:none;z-index:99;max-width:92vw;text-align:center;animation:toastin .25s var(--ease)}
 /* login */
 #login{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-height:100dvh;align-items:center;background:radial-gradient(640px 420px at 15% 20%,color-mix(in srgb,var(--p) 24%,transparent),transparent 62%),radial-gradient(760px 520px at 85% 82%,color-mix(in srgb,var(--p) 16%,transparent),transparent 62%),var(--p-soft);background-size:160% 160%,160% 160%,100% 100%;animation:drift 16s ease-in-out infinite alternate}
-.lbrand{background:linear-gradient(150deg,#08331d,#0b4a2b 50%,#0e8a44);color:#fff;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:48px;min-height:100dvh}
+.lbrand{background:linear-gradient(150deg,#062e1a,#083a21 50%,#0a5c2e);color:#fff;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:48px;min-height:100dvh}
 .lbrand .mark{width:56px;height:56px;border-radius:16px;background:rgba(255,255,255,.16);color:#fff}
 .lbrand h2{font-size:34px;letter-spacing:-.02em;margin:0}
-.lbrand p{margin:0;max-width:38ch;opacity:.88;font-size:16px}
+.lbrand p{margin:0;max-width:38ch;opacity:.95;font-size:16px}
 @keyframes floaty{from{transform:translateY(0)}to{transform:translateY(-5px)}}
 .login{width:min(400px,92vw);justify-self:center;padding:28px;border-radius:18px;box-shadow:var(--sh2);animation:rise .35s var(--ease-out) backwards,floaty 6s ease-in-out .4s infinite alternate}
 .login .mark{animation:pop .5s var(--ease-out) both}

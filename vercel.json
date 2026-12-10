@@ -3,6 +3,5 @@
   "functions": {
     "api/index.js": { "maxDuration": 60 }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index.js" }],
-  "crons": [{ "path": "/webhooks/cron", "schedule": "* * * * *" }]
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index.js" }]
 }

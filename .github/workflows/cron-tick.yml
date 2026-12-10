@@ -1,0 +1,17 @@
+name: cron-tick
+# Pings SmartShop's /webhooks/cron every 5 minutes (OpenWA poll backup + expired-order sweep).
+# Required secret: CRON_TICK_URL = https://<your-domain>/webhooks/cron?token=<CRON_SECRET>
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tick SmartShop cron
+        env:
+          CRON_TICK_URL: ${{ secrets.CRON_TICK_URL }}
+        run: |
+          if [ -z "$CRON_TICK_URL" ]; then echo "CRON_TICK_URL secret not set - skipping"; exit 0; fi
+          curl -fsS --max-time 120 "$CRON_TICK_URL"

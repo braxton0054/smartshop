@@ -64,13 +64,16 @@ router.get('/auth/me', (req, res) => res.json(req.user));
 router.get('/stats', h(async (req, res) => {
   const paid = `status in('paid','shipped','delivered')`, d = `(created_at at time zone 'Africa/Nairobi')::date`;
   const one = async s => (await q(s)).rows[0];
-  const today = await one(`select coalesce(sum(total),0) revenue,count(*) orders from orders where ${paid} and ${d}=(now() at time zone 'Africa/Nairobi')::date`);
-  const all = await one(`select coalesce(sum(total),0) revenue,count(*) orders from orders where ${paid}`);
-  const pending = (await one(`select count(*) n from orders where status in('paid','review')`)).n;
-  const customers = (await one(`select count(*) n from customers`)).n;
-  const low = (await q(`select id,name,stock-reserved available from products where active and stock-reserved<=low_stock_at order by 3 limit 10`)).rows;
-  const series = (await q(`select to_char(g,'DD Mon') "day",coalesce(sum(o.total),0) revenue from generate_series((now() at time zone 'Africa/Nairobi')::date-13,(now() at time zone 'Africa/Nairobi')::date,'1 day') g left join orders o on (o.created_at at time zone 'Africa/Nairobi')::date=g::date and o.${paid} group by g order by g`)).rows;
-  const top = (await q(`select oi.name,sum(oi.qty) qty from order_items oi join orders o on o.id=oi.order_id where o.${paid} group by oi.name order by 2 desc limit 5`)).rows;
+  // Independent aggregates run in parallel (was 7 sequential round-trips ≈ 5s on this DB link).
+  const [today, all, pending, customers, low, series, top] = await Promise.all([
+    one(`select coalesce(sum(total),0) revenue,count(*) orders from orders where ${paid} and ${d}=(now() at time zone 'Africa/Nairobi')::date`),
+    one(`select coalesce(sum(total),0) revenue,count(*) orders from orders where ${paid}`),
+    q(`select count(*) n from orders where status in('paid','review')`).then(r => r.rows[0].n),
+    q(`select count(*) n from customers`).then(r => r.rows[0].n),
+    q(`select id,name,stock-reserved available from products where active and stock-reserved<=low_stock_at order by 3 limit 10`).then(r => r.rows),
+    q(`select to_char(g,'DD Mon') "day",coalesce(sum(o.total),0) revenue from generate_series((now() at time zone 'Africa/Nairobi')::date-13,(now() at time zone 'Africa/Nairobi')::date,'1 day') g left join orders o on (o.created_at at time zone 'Africa/Nairobi')::date=g::date and o.${paid} group by g order by g`).then(r => r.rows),
+    q(`select oi.name,sum(oi.qty) qty from order_items oi join orders o on o.id=oi.order_id where o.${paid} group by oi.name order by 2 desc limit 5`).then(r => r.rows),
+  ]);
   res.json({ today, all, toFulfil: pending, customers, low, series, top });
 }));
 

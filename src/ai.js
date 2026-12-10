@@ -1,3 +1,4 @@
+const fs = require('fs'), path = require('path');
 const OpenAI = require('openai');
 const { q } = require('./db');
 const orders = require('./orders');
@@ -7,6 +8,11 @@ const openai = new OpenAI({
   baseURL: 'https://opencode.ai/inference/go/openai/v1',
   defaultHeaders: { 'User-Agent': 'SmartShop/1.0' }
 });
+
+// Persona lives in SOUL.md (repo root) — edit it there, restart the server to reload.
+let SOUL = '';
+try { SOUL = fs.readFileSync(path.join(__dirname, '../SOUL.md'), 'utf8').trim().slice(0, 6000); } catch {}
+const soulSection = SOUL ? `\n\nSOUL.md — your persona (follow strictly):\n${SOUL}\n` : '\nYou are formal and polite; use appropriate emoji sparingly (max 1-2, only when relevant).\n';
 
 const fn = (name, description, properties = {}, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 const tools = [
@@ -103,8 +109,8 @@ exports.reply = async (customer, ctx) => {
   const ordN = (await q('select count(*)::int n from orders where customer_id=$1', [customer.id])).rows[0].n;
   const memNotes = Array.isArray(customer.memory?.notes) ? customer.memory.notes : [];
   const messages = [{ role: 'system', content:
-    `You are the WhatsApp sales assistant for ${biz}, a shop in Kenya selling physical products. Currency is KES.
-Rules: only sell products returned by tools; never invent products, prices or stock. Keep replies short and friendly; match the customer's language (English/Swahili/Sheng).
+    `You are the WhatsApp sales assistant for ${biz}, a shop in Kenya selling physical products. Currency is KES.${soulSection}
+Rules: only sell products returned by tools; never invent products, prices or stock. Keep replies short, formal and polite (see SOUL.md); match the customer's language (English or formal Swahili) and use appropriate emoji sparingly per SOUL.md.
 Actual product photos are sent to the customer automatically with search results — never say you cannot show pictures, and do not ask whether they want photos.
 Flow: help find products -> add to cart -> show cart with total (incl. delivery fee) -> collect delivery address, M-Pesa phone number AND email for the invoice (ask for all three together; if the customer prefers a form, call order_link and send them the link instead of collecting in chat) -> show a final summary (items, total, address, payment phone, invoice email) and wait for explicit confirmation ("CONFIRM"/"yes") -> call checkout -> tell the customer the STK push went to their payment phone, to enter the PIN within 10 minutes, and that the invoice is emailed after payment. Never checkout before explicit confirmation.
 Use only specifications from the product's attributes/brand/model returned by tools; never invent specifications. If compare_at_price is higher than price, mention the regular price was higher (discount).

@@ -157,7 +157,7 @@ async function processMsg(msg, phone) {
   if (c.human_handoff || (await setting('ai_enabled', 'true')) !== 'true') return;
   if (!c.terms_sent) {
     const url = await setting('terms_url');
-    if (url) await send(phone, `Welcome to ${await setting('business_name', 'SmartShop')}! By ordering you agree to our Terms & Conditions: ${url}`, c.id, 'system');
+    if (url) await send(phone, `Welcome to ${await setting('business_name', 'SmartShop')}. By placing an order you agree to our Terms & Conditions: ${url}`, c.id, 'system');
     await q('update customers set terms_sent=true where id=$1', [c.id]);
   }
   const text = await ai.reply(c, { sendImage: (url, cap) => sendImageFor(msg.chatId, url, cap), sendPoll: (name, options) => sendPollFor(msg.chatId, name, options, c.id) });
@@ -250,7 +250,7 @@ bus.on('order:paid', ({ orderId, receipt }) => to(orderId, async o => {
   await send(o.wa_phone, `✅ Payment received${receipt ? ' (' + receipt + ')' : ''}!\nOrder #${o.id}\n${o.items.map(i => `• ${i.qty} x ${i.name}`).join('\n')}\nTotal: ${money(o.total)}\nDelivery to: ${o.address}\nWe'll update you when it ships. Reply anytime to track.`, o.customer_id, 'system');
   notify(`New paid order #${o.id}`, `${money(o.total)} - ${o.customer_name || o.wa_phone}\n${o.address}`);
 }));
-bus.on('order:review', ({ orderId }) => to(orderId, async o => { await send(o.wa_phone, `We received your payment for order #${o.id} after the reservation expired. Our team is checking stock and will contact you shortly.`, o.customer_id, 'system'); notify(`Order #${o.id} needs review`, 'Paid after expiry; stock was released. Refund or fulfil manually.'); }));
-bus.on('order:released', ({ orderId, status }) => to(orderId, o => send(o.wa_phone, status === 'expired' ? `Order #${o.id} expired because no payment was received. Your items were released. Message us to try again.` : `Payment for order #${o.id} did not go through. Message us to try again.`, o.customer_id, 'system')));
+bus.on('order:review', ({ orderId }) => to(orderId, async o => { await send(o.wa_phone, `⚠️ We received your payment for order #${o.id} after the reservation expired. Our team is checking stock and will contact you shortly.`, o.customer_id, 'system'); notify(`Order #${o.id} needs review`, 'Paid after expiry; stock was released. Refund or fulfil manually.'); }));
+bus.on('order:released', ({ orderId, status }) => to(orderId, o => send(o.wa_phone, status === 'expired' ? `❌ Order #${o.id} expired because no payment was received. Your items were released. Message us to try again.` : `⚠️ Payment for order #${o.id} did not go through. Message us to try again.`, o.customer_id, 'system')));
 bus.on('order:update', ({ orderId, status, note }) => to(orderId, o => send(o.wa_phone, `📦 Order #${o.id} is now: ${status.toUpperCase()}${note ? '\n' + note : ''}`, o.customer_id, 'system')));
 bus.on('handoff', async ({ customerId, reason }) => { const c = (await q('select phone from customers where id=$1', [customerId])).rows[0]; notify('Customer needs a human', `${c?.phone}: ${reason || ''}`); });

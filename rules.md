@@ -198,3 +198,7 @@
 - 44px targets, bottom-sheet modals + bottom tab bar on ≤800px (More opens the drawer), safe-area padding, 16px inputs.
 - Skeleton loading with error+Retry states, labeled source tags in chats (never color alone), sticky table headers, modal X + Escape + focus management, hash deep-linking per view.
 - Deferred by product shape: breadcrumbs (single-level admin), swipe actions (button alternatives exist), pull-to-refresh (polling refresh), FAB (primary actions live in page bars/bottom nav), srcset (product thumbs are fixed-size Contabo objects).
+
+## Appendix: Holographic HUD theme (added Dec 10, from online FUI/HUD references)
+Tokens: void `#020617`, panel `rgba(6,20,36,.85)`, cyan `#00e5ff`/`#22d3ee`, text `#d9f6ff`, muted `#84a9c4`, amber `#ffb300` (caution only), red `#ff3d5e` (critical only), green `#00e676` (confirmed).
+Rules: sharp corners (2-4px); L-shaped corner brackets on every panel/dialog; thin luminous borders over fills; mono uppercase tracked labels, mono tabular numbers; scanline overlay + slow sweep (decorative, <0.15 opacity, off under reduced-motion); glow = priority (brighter = more important); real text full-opacity ≥4.5:1 — dim strokes are decoration only; status never color-alone (tags carry text labels); no fake telemetry — every readout maps to real data.

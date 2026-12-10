@@ -1,5 +1,5 @@
 # SmartShop — WhatsApp commerce for Kenya
-Node.js + Neon Postgres + Redis/BullMQ + OpenWA + PayHero + OpenAI. Vanilla JS admin at `/`.
+Node.js + Neon Postgres + Redis/BullMQ + OpenWA + PayHero + OpenAI. Customer storefront at `/`, admin at `/admin`.
 
 ## Deploy on Contabo VPS (Ubuntu)
 1. `apt install -y nodejs npm redis-server nginx certbot python3-certbot-nginx` (Node 18+; WhatsApp goes through the OpenWA API — no Chromium/QR).

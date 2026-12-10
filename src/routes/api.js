@@ -19,6 +19,19 @@ router.post('/auth/login', h(async (req, res) => {
   audit(s.id, 'login'); res.json({ name: s.name, role: s.role });
 }));
 router.post('/auth/logout', (req, res) => { res.clearCookie('tok'); res.json({ ok: true }); });
+// ---- public storefront (no auth): published products + shop meta for the home page
+router.get('/public/products', h(async (req, res) => {
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json((await q(`select p.id,p.name,p.price,p.compare_at_price,p.image_url,p.condition,p.model,b.name brand,c.name category,(select coalesce(jsonb_agg(url order by position),'[]'::jsonb) from product_images pi where pi.product_id=p.id) images,(select coalesce(jsonb_object_agg(key,value),'{}'::jsonb) from product_attributes pa where pa.product_id=p.id) attributes from products p left join categories c on c.id=p.category_id left join brands b on b.id=p.brand_id where p.active and p.status='published' order by p.id desc limit 300`)).rows);
+}));
+router.get('/public/meta', h(async (req, res) => {
+  res.set('Cache-Control', 'public, max-age=60');
+  const rows = (await q(`select key,value from settings where key in ('business_name','support_phone','delivery_fee')`)).rows;
+  const get = k => rows.find(r => r.key === k)?.value || '';
+  let phone = get('support_phone');
+  if (!phone) { try { phone = await wa.sessionPhone(); } catch {} }
+  res.json({ business_name: get('business_name') || 'SmartShop', support_phone: phone, delivery_fee: get('delivery_fee') || '0' });
+}));
 router.use(auth);
 router.get('/auth/me', (req, res) => res.json(req.user));
 

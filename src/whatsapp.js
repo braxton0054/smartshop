@@ -205,6 +205,16 @@ exports.handleWebhook = async (payload) => {
 
 exports.ensureSchema = ensureColumn;
 
+// Shop's own WhatsApp number (for storefront wa.me links): settings override, else the OpenWA session's number (cached 10 min).
+let _phoneCache = '', _phoneAt = 0;
+exports.sessionPhone = async () => {
+  if (_phoneCache && Date.now() - _phoneAt < 600000) return _phoneCache;
+  const { sid } = cfg(); if (!sid) return '';
+  const s = await api(`/sessions/${sid}`);
+  _phoneCache = String(s.phone || '').replace(/\D/g, ''); _phoneAt = Date.now();
+  return _phoneCache;
+};
+
 exports.start = async () => {
   const { base, key, sid } = cfg();
   if (!base || !key || !sid) throw new Error('WhatsApp API env missing: set OPENWA_API_URL, OPENWA_API_KEY and OPENWA_SESSION');

@@ -7,6 +7,7 @@ app.use(cookie());
 app.use('/api/auth/login', rate({ windowMs: 15 * 60 * 1000, max: 15 }));
 app.use('/webhooks', require('./routes/webhooks'));
 app.use('/api', require('./routes/api'));
+app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, '../public/admin.html')));
 app.use(express.static(path.join(__dirname, '../public')));
 app.use((err, req, res, next) => { const s = err.status || 500; if (s >= 500) console.error(err); res.status(s).json({ error: s < 500 ? err.message : 'Server error' }); });
 module.exports = app;

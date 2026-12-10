@@ -7,7 +7,7 @@ exports.stk = async ({ amount, phone, ref, name }) => {
     body: JSON.stringify({
       amount, phone_number: phone, channel_id: Number(process.env.PAYHERO_CHANNEL_ID), provider: 'm-pesa',
       external_reference: ref, customer_name: name || 'Customer',
-      callback_url: `${process.env.BASE_URL}/webhooks/payhero?token=${process.env.WEBHOOK_SECRET}`
+      callback_url: `${process.env.BASE_URL}/payheroCallback?token=${process.env.WEBHOOK_SECRET}`
     })
   });
   const d = await r.json().catch(() => ({}));

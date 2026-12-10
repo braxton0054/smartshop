@@ -7,7 +7,7 @@ Node.js + Neon Postgres + Redis/BullMQ + OpenWA + PayHero + OpenAI. Customer sto
 3. `cp .env.example .env` and fill everything. `npm i && npm run migrate && npm run seed`.
 4. `npm i -g pm2 && pm2 start ecosystem.config.js && pm2 save && pm2 startup`.
 5. Connect the OpenWA session in the OpenWA dashboard (status `ready`); `pm2 logs smartshop` should say `WhatsApp connected via OpenWA API`. Incoming messages are polled (plus a webhook when BASE_URL is public).
-6. nginx reverse proxy to :3000 + `certbot --nginx -d shop.yourdomain.com`. BASE_URL must be that https URL (PayHero calls `/webhooks/payhero`).
+6. nginx reverse proxy to :3000 + `certbot --nginx -d shop.yourdomain.com`. BASE_URL must be that https URL (PayHero calls `/payheroCallback`; `/webhooks/payhero` also accepted).
 7. Log in at BASE_URL with ADMIN_EMAIL/ADMIN_PASSWORD, add categories + products, edit `public/terms.html`.
 8. Test with a small real product (KES 10) end to end before launch. Cron `scripts/backup.sh`.
 

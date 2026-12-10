@@ -55,7 +55,7 @@ aside{width:248px;flex:none;background:linear-gradient(180deg,#08331d,#0b4a2b 55
 .brand .mark{background:#fff;color:#0a6e35}
 aside .btn.ghost{color:#dff3e7;border-color:rgba(255,255,255,.35)}
 aside .btn.ghost:hover{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.55)}
-.build{color:rgba(255,255,255,.55);font-size:11px;text-align:center;margin:10px 0 0}
+.build{color:rgba(255,255,255,.82);font-size:11px;text-align:center;margin:10px 0 0}
 .mark{width:34px;height:34px;flex:none;border-radius:10px;background:var(--p);color:var(--pbtn);display:grid;place-items:center}
 nav{flex:1;display:flex;flex-direction:column;gap:3px;overflow:auto}
 nav a{min-height:42px;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;color:#cfe8d8;cursor:pointer;font-weight:500;text-decoration:none;transition:background .15s var(--ease),color .15s var(--ease),transform .18s var(--ease-out)}
@@ -79,7 +79,7 @@ header h1{font-size:23px;font-weight:700;letter-spacing:-.02em;margin:0;flex:1;t
 .stat .sic{width:38px;height:38px;border-radius:11px;background:var(--p-soft);color:var(--p-d);display:grid;place-items:center;margin-bottom:10px}
 .stat .sic svg{width:20px;height:20px}
 /* controls */
-.btn{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:linear-gradient(135deg,var(--p),var(--p-d));color:var(--pbtn);border:1px solid transparent;border-radius:10px;padding:9px 16px;cursor:pointer;font:inherit;font-weight:600;box-shadow:0 2px 10px color-mix(in srgb,var(--p) 35%,transparent);transition:filter .15s var(--ease),transform .12s var(--ease),box-shadow .15s var(--ease)}
+.btn{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:linear-gradient(135deg,var(--p),var(--p-d));color:var(--pbtn);border:1px solid transparent;border-radius:10px;padding:9px 16px;cursor:pointer;font:inherit;font-weight:600;box-shadow:0 2px 10px color-mix(in srgb,var(--p) 22%,transparent);transition:filter .15s var(--ease),transform .12s var(--ease),box-shadow .15s var(--ease)}
 .btn:hover{filter:brightness(1.08)}
 .btn:active{transform:scale(.97)}
 .btn:not(.ghost){position:relative;overflow:hidden}

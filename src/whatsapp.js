@@ -33,6 +33,9 @@ async function api(path, { method = 'GET', body } = {}) {
 
 const ensureColumn = () => colReady || (colReady = q(`
 alter table customers add column if not exists chat_id text;
+alter table customers add column if not exists last_seen_at timestamptz;
+alter table customers add column if not exists memory jsonb not null default '{}'::jsonb;
+update customers set last_seen_at=created_at where last_seen_at is null;
 alter table messages add column if not exists source text;
 alter table messages add column if not exists wa_id text;
 create unique index if not exists idx_messages_wa on messages(wa_id) where wa_id is not null;
@@ -136,7 +139,7 @@ async function handle(raw) {
 
 async function processMsg(msg, phone) {
   await ensureColumn();
-  const c = (await q(`insert into customers(phone,name,chat_id) values($1,$2,$3) on conflict(phone) do update set name=coalesce(customers.name,excluded.name),chat_id=coalesce(excluded.chat_id,customers.chat_id) returning *`, [phone, msg.pushname, msg.chatId || null])).rows[0];
+  const c = (await q(`insert into customers(phone,name,chat_id,last_seen_at) values($1,$2,$3,now()) on conflict(phone) do update set name=coalesce(excluded.name,customers.name),chat_id=coalesce(excluded.chat_id,customers.chat_id),last_seen_at=now() returning *`, [phone, msg.pushname, msg.chatId || null])).rows[0];
   await log(c.id, 'in', msg.body, 'customer', msg.id);
   if (c.human_handoff || (await setting('ai_enabled', 'true')) !== 'true') return;
   if (!c.terms_sent) {

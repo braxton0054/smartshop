@@ -1,0 +1,5 @@
+_IGNORE_smartshop
+node_modules
+.vercel
+*.log
+README.md

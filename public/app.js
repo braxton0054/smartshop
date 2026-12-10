@@ -15,33 +15,156 @@ const tag = s => `<span class="tag ${esc(s)}">${esc(s)}</span>`;
 const table = (cols, rows) => `<div class="wrap card"><table><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr>${rows.join('') || `<tr><td colspan="${cols.length}">Nothing yet</td></tr>`}</table></div>`;
 function form(title, fields, onSubmit) {
   $('#mt').textContent = title;
-  $('#mf').innerHTML = fields.map(f => `<label>${esc(f.label)}</label>` + (f.type === 'textarea' ? `<textarea name="${f.k}" rows="4">${esc(f.v)}</textarea>` : f.type === 'select' ? `<select name="${f.k}">${f.options.map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(f.v) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>` : f.type === 'image' ? `<input type="hidden" name="${f.k}" value="${esc(f.v)}"><input type="file" accept="image/*" data-up="${f.k}"><img class="prev ${f.v ? '' : 'hidden'}" src="${esc(f.v)}">` : `<input name="${f.k}" type="${f.type || 'text'}" value="${esc(f.v)}" step="any">`)).join('') + '<button class="btn">Save</button> <button type="button" class="btn ghost" id="cx">Cancel</button>';
-  $('#modal').classList.remove('hidden'); $('#cx').onclick = () => $('#modal').classList.add('hidden');
+  $('#mf').innerHTML = fields.map(f => `<label>${esc(f.label)}${f.req ? ' <span class="req" aria-hidden="true">*</span>' : ''}` + (f.type === 'textarea' ? `<textarea name="${f.k}" rows="4">${esc(f.v)}</textarea>` : f.type === 'select' ? `<select name="${f.k}">${f.options.map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(f.v) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>` : f.type === 'image' ? `<input type="hidden" name="${f.k}" value="${esc(f.v)}"><input type="file" accept="image/*" data-up="${f.k}"${f.req ? ` aria-required="true" aria-describedby="hint-${f.k}"` : ''}>${f.req ? `<small class="hint" id="hint-${f.k}">Required — upload a clear product photo.</small>` : ''}<img class="prev ${f.v ? '' : 'hidden'}" src="${esc(f.v)}"><button type="button" class="btn ghost sm" data-lib="${f.k}">Choose from library</button><div class="lib hidden" id="lib-${f.k}"></div>` : `<input name="${f.k}" type="${f.type || 'text'}" value="${esc(f.v)}" step="any">`) + '</label>').join('') + '<button class="btn">Save</button> <button type="button" class="btn ghost" id="cx">Cancel</button>';
+  $('#modal').classList.remove('hidden'); if (matchMedia('(pointer:fine)').matches) $('#mf').querySelector('input,select,textarea')?.focus(); $('#cx').onclick = () => $('#modal').classList.add('hidden');
   $('#mf').querySelectorAll('[data-up]').forEach(i => i.onchange = () => tryit(async () => {
     const fd = new FormData(); fd.append('file', i.files[0]);
     const r = await fetch('/api/upload', { method: 'POST', body: fd }), d = await r.json(); if (!r.ok) throw new Error(d.error);
-    $('#mf').elements[i.dataset.up].value = d.url; const im = i.nextElementSibling; im.src = d.url; im.classList.remove('hidden');
+    $('#mf').elements[i.dataset.up].value = d.url; const im = i.parentElement.querySelector('img.prev'); im.src = d.url; im.classList.remove('hidden');
   }));
-  $('#mf').onsubmit = e => { e.preventDefault(); tryit(async () => { await onSubmit(Object.fromEntries(new FormData(e.target))); $('#modal').classList.add('hidden'); go(view); }); };
+  $('#mf').querySelectorAll('[data-lib]').forEach(b => b.onclick = () => tryit(async () => {
+    const box = $('#mf').querySelector('#lib-' + b.dataset.lib);
+    if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+    if (!box.dataset.loaded) { const items = await api('/images'); box.innerHTML = items.length ? items.map(it => `<button type="button" class="libitem" data-url="${esc(it.url)}" title="${esc(it.name || 'Contabo image')}"><img src="${esc(it.url)}" width="82" height="82" alt="${esc(it.name || 'Product image')}" loading="lazy">${it.name ? `<small>Used by ${esc(it.name)}</small>` : '<small>Library</small>'}</button>`).join('') : '<small class="hint">No images in Contabo yet — upload a photo above.</small>'; box.dataset.loaded = 1;
+      box.querySelectorAll('[data-url]').forEach(t => t.onclick = () => { $('#mf').elements[b.dataset.lib].value = t.dataset.url; const im = $('#mf').querySelector('img.prev'); im.src = t.dataset.url; im.classList.remove('hidden'); box.classList.add('hidden'); }); }
+    box.classList.remove('hidden');
+  }));
+  $('#mf').onsubmit = e => { e.preventDefault(); const fd = new FormData(e.target);
+    for (const f of fields) if (f.req && f.type === 'image' && !String(fd.get(f.k) || '').trim()) { toast('Product picture is required — upload a photo first.'); e.target.querySelector(`[data-up="${f.k}"]`)?.focus(); return; }
+    tryit(async () => { const btn = e.target.querySelector('button:not([type="button"])'); const old = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; } try { await onSubmit(Object.fromEntries(fd)); $('#modal').classList.add('hidden'); go(view); } finally { if (btn) { btn.disabled = false; btn.textContent = old; } } }); };
 }
 const pages = {
   async Overview(v) {
     const s = await api('/stats');
-    v.innerHTML = `<div class="grid">${[['Revenue today', kes(s.today.revenue)], ['Orders today', s.today.orders], ['Total revenue', kes(s.all.revenue)], ['To fulfil', s.toFulfil], ['Customers', s.customers]].map(x => `<div class="card stat"><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}</div>
-    <div class="card"><b>Sales (14 days)</b><canvas id="ch"></canvas></div><div class="grid" style="margin-top:14px"><div class="card"><b>Low stock</b>${s.low.map(p => `<p>${esc(p.name)} — <b>${p.available}</b></p>`).join('') || '<p>All good</p>'}</div><div class="card"><b>Top products</b>${s.top.map(p => `<p>${esc(p.name)} — ${p.qty} sold</p>`).join('') || '<p>No sales yet</p>'}</div></div>`;
+    v.innerHTML = `<div class="grid">${[['Revenue today', s.today.revenue, 'kes'], ['Orders today', s.today.orders, ''], ['Total revenue', s.all.revenue, 'kes'], ['To fulfil', s.toFulfil, ''], ['Customers', s.customers, '']].map(x => `<div class="card stat"><span>${x[0]}</span><b data-count="${x[1]}" ${x[2] ? 'data-fmt="kes"' : ''}>${x[2] ? kes(x[1]) : esc(x[1])}</b></div>`).join('')}</div>
+    <div class="card"><b>Sales (14 days)</b><canvas id="ch" role="img" aria-label="Revenue chart for the last 14 days"></canvas></div><div class="grid" style="margin-top:14px"><div class="card"><b>Low stock</b>${s.low.map(p => `<p>${esc(p.name)} — <b>${p.available}</b></p>`).join('') || '<p>All good</p>'}</div><div class="card"><b>Top products</b>${s.top.map(p => `<p>${esc(p.name)} — ${p.qty} sold</p>`).join('') || '<p>No sales yet</p>'}</div></div>`;
+    // count-up numbers (skipped under reduced motion)
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) v.querySelectorAll('[data-count]').forEach(el => { const target = Number(el.dataset.count) || 0, isKes = el.dataset.fmt === 'kes', t0 = performance.now(); const tick = t => { const p = Math.min(1, (t - t0) / 750), e = 1 - Math.pow(1 - p, 3), val = Math.round(target * e); el.textContent = isKes ? kes(val) : val.toLocaleString('en-KE'); if (p < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     const c = $('#ch'), x = c.getContext('2d'), W = c.width = c.clientWidth * 2, H = c.height = 400, mx = Math.max(1, ...s.series.map(d => d.revenue)), bw = W / s.series.length;
-    x.fillStyle = '#128c4a'; x.font = '20px sans-serif'; s.series.forEach((d, i) => { const h = d.revenue / mx * (H - 60); x.fillRect(i * bw + 6, H - 30 - h, bw - 12, h); x.fillStyle = '#888'; x.fillText(d.day.slice(0, 2), i * bw + 8, H - 8); x.fillStyle = '#128c4a'; });
+    const drawChart = p => { x.clearRect(0, 0, W, H); x.fillStyle = '#128c4a'; x.font = '20px sans-serif'; s.series.forEach((d, i) => { const h = d.revenue / mx * (H - 60) * p; x.fillRect(i * bw + 6, H - 30 - h, bw - 12, h); if (p > .9) { x.fillStyle = '#888'; x.fillText(d.day.slice(0, 2), i * bw + 8, H - 8); x.fillStyle = '#128c4a'; } }); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) drawChart(1); else { const t0 = performance.now(); const step = t => { const p = Math.min(1, (t - t0) / 700), e = 1 - Math.pow(1 - p, 3); drawChart(e); if (p < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
   },
   async Products(v) {
-    const cats = await api('/categories'), ed = p => form(p ? 'Edit product' : 'New product', [{ k: 'name', label: 'Name', v: p?.name }, { k: 'category_id', label: 'Category', type: 'select', v: p?.category_id || '', options: [['', '— none —'], ...cats.map(c => [c.id, c.name])] }, { k: 'price', label: 'Price (KES)', type: 'number', v: p?.price }, { k: 'stock', label: 'Stock', type: 'number', v: p?.stock ?? 0 }, { k: 'low_stock_at', label: 'Low-stock alert at', type: 'number', v: p?.low_stock_at ?? 5 }, { k: 'description', label: 'Description', type: 'textarea', v: p?.description }, { k: 'image_url', label: 'Image', type: 'image', v: p?.image_url || '' }, ...(p ? [{ k: 'active', label: 'Visible to customers', type: 'select', v: p.active, options: [['true', 'Yes'], ['false', 'No']] }] : [])], b => api(p ? '/products/' + p.id : '/products', { method: p ? 'PUT' : 'POST', body: b }));
+    const cats = await api('/categories');
+    // 5-step product wizard: Basic -> Images -> Specifications -> Pricing/stock -> Review & publish.
+    const productForm = async (p, copy = false) => {
+      const meta = await api('/products/meta');
+      const src = copy ? { ...p, name: p.name + ' (copy)', stock: 0, status: 'draft' } : (p || {});
+      const catById = id => meta.categories.find(c => c.id == id);
+      const lockedCat = catById(src.category_id);
+      const d = {
+        name: src.name || '', brand: src.brand_name || '', model: src.model || '', description: src.description || '', key_features: src.key_features || '',
+        topcat: lockedCat?.parent_id ? String(lockedCat.parent_id) : (src.category_id ? String(src.category_id) : ''),
+        subcat: lockedCat?.parent_id ? String(src.category_id) : '',
+        images: [...(Array.isArray(src.images) && src.images.length ? src.images : (src.image_url ? [src.image_url] : []))],
+        price: src.price ?? '', compare_at_price: src.compare_at_price ?? '', stock: src.stock ?? 0, low_stock_at: src.low_stock_at ?? 5,
+        sku: src.sku || '', condition: src.condition || 'new', attributes: { ...(src.attributes || {}) },
+        weight: src.weight || '', dimensions: src.dimensions || '', shipping_class: src.shipping_class || '', dispatch_time: src.dispatch_time || '',
+        return_eligible: src.return_eligible !== false, status: src.status || 'published',
+      };
+      let step = 1, libLoaded = false;
+      const leaf = () => d.subcat || d.topcat;
+      const catName = id => { const c = catById(id); return c ? (c.parent_id ? `${catById(c.parent_id)?.name || ''} / ${c.name}` : c.name) : '—'; };
+      const attrDefs = () => {
+        const seenK = {}, out = [];
+        for (const cid of [d.topcat, leaf()]) for (const a of (meta.attributeDefs[cid] || [])) if (!seenK[a.key]) { seenK[a.key] = 1; out.push(a); }
+        return out.length ? out : [['Colour'], ['Size'], ['Weight'], ['Material'], ['Warranty']].map(([k]) => ({ key: k, label: k, type: 'text' }));
+      };
+      const fld = (label, inner) => `<label>${label}${inner}</label>`;
+      const inp = (k, v, attrs = '') => `<input data-k="${k}" name="${k}" value="${esc(v)}" ${attrs}>`;
+      function stepHtml() {
+        if (step === 1) return `<p class="hint">Step 1 of 5 — Basic details. Enter the product name, category and brand.</p>
+          ${fld('Product name *', inp('name', d.name, 'required placeholder="e.g. Samsung Galaxy A16"'))}
+          ${fld('Category *', `<select data-k="topcat" name="topcat"><option value="">— select —</option>${meta.categories.filter(c => !c.parent_id).map(c => `<option value="${c.id}" ${String(c.id) === String(d.topcat) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`)}
+          ${fld('Subcategory', `<select data-k="subcat" name="subcat"><option value="">— none —</option>${meta.categories.filter(c => c.parent_id && String(c.parent_id) === String(d.topcat)).map(c => `<option value="${c.id}" ${String(c.id) === String(d.subcat) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`)}
+          ${fld('Brand', `<input data-k="brand" name="brand" list="brandlist" value="${esc(d.brand)}"><datalist id="brandlist">${meta.brands.map(b => `<option value="${esc(b.name)}">`).join('')}</datalist>`)}
+          ${fld('Model', inp('model', d.model))}
+          ${fld('Key features / highlights', `<textarea data-k="key_features" rows="3" placeholder="One per line">${esc(d.key_features)}</textarea>`)}
+          ${fld('Description', `<textarea data-k="description" rows="4">${esc(d.description)}</textarea>`)}`;
+        if (step === 2) return `<p class="hint">Step 2 of 5 — Product images (${d.images.length}/6). First image is the main picture.</p>
+          <label>Main + additional images *</label>
+          <input type="file" id="wup" accept="image/*" aria-describedby="imghint"><small class="hint" id="imghint">Upload to Contabo, or pick from the library below.</small>
+          <button type="button" class="btn ghost sm" id="wlib">Choose from library</button><div class="lib hidden" id="wlibbox"></div>
+          <div class="lib" id="wimgs">${d.images.map((u, i) => `<div><img src="${esc(u)}" width="82" height="82" loading="lazy" alt="Product photo"><small>${i === 0 ? 'Main' : 'Image ' + (i + 1)}</small><div><button type="button" class="btn sm ghost" data-mv="${i}|-1" aria-label="Move earlier">◀</button> <button type="button" class="btn sm ghost" data-mv="${i}|1" aria-label="Move later">▶</button> <button type="button" class="btn sm red" data-rm="${i}" aria-label="Remove image">✕</button></div></div>`).join('') || '<small class="hint">No images yet.</small>'}</div>`;
+        if (step === 3) return `<p class="hint">Step 3 of 5 — Specifications for ${esc(catName(leaf()))}.</p>`
+          + attrDefs().map(a => fld(esc(a.label), a.type === 'select' ? `<select name="${esc(a.key)}" data-ak="${esc(a.key)}"><option value="">—</option>${(a.options || []).map(o => `<option ${String(o) === String(d.attributes[a.key] || '') ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input name="${esc(a.key)}" data-ak="${esc(a.key)}" value="${esc(d.attributes[a.key] || '')}">`)).join('')
+          + `<h4>Delivery</h4>${fld('Weight', inp('weight', d.weight, 'placeholder="e.g. 1.2 kg"'))}${fld('Package dimensions', inp('dimensions', d.dimensions, 'placeholder="e.g. 30 × 20 × 10 cm"'))}${fld('Shipping class', `<select data-k="shipping_class" name="shipping_class">${['', 'Standard', 'Express', 'Heavy / freight'].map(o => `<option ${d.shipping_class === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`)}${fld('Dispatch time', inp('dispatch_time', d.dispatch_time, 'placeholder="e.g. Same day, 1–2 days"'))}<label><input type="checkbox" data-k="return_eligible" ${d.return_eligible ? 'checked' : ''} style="width:auto"> Return eligible</label>`;
+        if (step === 4) return `<p class="hint">Step 4 of 5 — Pricing and stock.</p>
+          ${fld('Selling price (KES) *', inp('price', d.price, 'type="number" min="0" step="any"'))}
+          ${fld('Regular price (KES, optional — shows a discount when higher)', inp('compare_at_price', d.compare_at_price, 'type="number" min="0" step="any"'))}
+          ${fld('Available quantity *', inp('stock', d.stock, 'type="number" min="0" step="1"'))}
+          ${fld('Low-stock alert at', inp('low_stock_at', d.low_stock_at, 'type="number" min="0" step="1"'))}
+          ${fld('Seller SKU / product code', inp('sku', d.sku))}
+          ${fld('Condition', `<select data-k="condition" name="condition">${['new', 'used', 'refurbished'].map(o => `<option value="${o}" ${d.condition === o ? 'selected' : ''}>${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select>`)}`;
+        const attrs = Object.entries(d.attributes).filter(([, v]) => String(v || '').trim()).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
+        return `<p class="hint">Step 5 of 5 — Review and submit.</p><div class="wrap card"><table>
+          <tr><td><b>Name</b></td><td>${esc(d.name || '—')}</td></tr>
+          <tr><td><b>Category</b></td><td>${esc(catName(leaf()))}</td></tr>
+          <tr><td><b>Brand / model</b></td><td>${esc([d.brand, d.model].filter(Boolean).join(' ') || '—')}</td></tr>
+          <tr><td><b>Price</b></td><td>${d.price === '' ? '—' : kes(d.price)}${d.compare_at_price ? ` <s>${kes(d.compare_at_price)}</s>` : ''}</td></tr>
+          <tr><td><b>Stock / SKU</b></td><td>${esc(d.stock)} / ${esc(d.sku || '—')}</td></tr>
+          <tr><td><b>Condition</b></td><td>${esc(d.condition)}</td></tr>
+          <tr><td><b>Images</b></td><td>${d.images.length} on Contabo</td></tr>
+          ${attrs ? `<tr><td><b>Specifications</b></td><td><table>${attrs}</table></td></tr>` : ''}</table></div>
+          ${fld('Publishing', `<select data-k="status" name="status">${[['draft', 'Save as draft'], ['pending', 'Submit for approval'], ['published', 'Publish product'], ['archived', 'Archive (hide)']].map(([v, l]) => `<option value="${v}" ${d.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}`;
+      }
+      function validStep() {
+        if (step === 1 && (!String(d.name || '').trim() || !leaf())) { toast(!String(d.name || '').trim() ? 'Product name is required.' : 'Category is required.'); return false; }
+        if (step === 2 && !d.images.length) { toast('Main product picture is required — upload or pick from library.'); return false; }
+        if (step === 4 && (!(Number(d.price) >= 0) || !(parseInt(d.stock, 10) >= 0))) { toast('Enter a valid selling price and quantity.'); return false; }
+        return true;
+      }
+      function wireImages() {
+        const addUrl = u => { if (d.images.includes(u)) return; if (d.images.length >= 6) { toast('Maximum 6 images.'); return; } d.images.push(u); };
+        $('#wup').onchange = () => tryit(async () => { const f = $('#wup').files[0]; if (!f) return; const fd = new FormData(); fd.append('file', f); const r = await fetch('/api/upload', { method: 'POST', body: fd }), j = await r.json(); if (!r.ok) throw new Error(j.error); addUrl(j.url); render(); });
+        $('#wlib').onclick = () => tryit(async () => { const box = $('#wlibbox'); if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+          if (!libLoaded) { const items = await api('/images'); box.innerHTML = items.length ? items.map(it => `<button type="button" class="libitem" data-url="${esc(it.url)}"><img src="${esc(it.url)}" width="82" height="82" alt="${esc(it.name || 'Product image')}" loading="lazy">${it.name ? `<small>Used by ${esc(it.name)}</small>` : '<small>Library</small>'}</button>`).join('') : '<small class="hint">No images in Contabo yet — upload above.</small>'; libLoaded = true;
+            box.querySelectorAll('[data-url]').forEach(t => t.onclick = () => { addUrl(t.dataset.url); box.classList.add('hidden'); render(); }); }
+          box.classList.remove('hidden'); });
+        $('#mf').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { d.images.splice(+b.dataset.rm, 1); render(); });
+        $('#mf').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const [i, dir] = b.dataset.mv.split('|').map(Number), j = i + dir; if (j < 0 || j >= d.images.length) return; const t = d.images[i]; d.images[i] = d.images[j]; d.images[j] = t; render(); });
+      }
+      function render() {
+        $('#mt').textContent = (copy ? 'New product (copy)' : p ? 'Edit product' : 'Add a new product') + ` — Step ${step} of 5`;
+        $('#mf').innerHTML = stepHtml() + `<div class="bar">${step > 1 ? '<button type="button" class="btn ghost" id="wback">Back</button>' : ''}${step < 5 ? '<button type="button" class="btn" id="wnext">Next</button>' : '<button class="btn">Save product</button>'} <button type="button" class="btn ghost" id="cx">Cancel</button></div>`;
+        $('#cx').onclick = () => $('#modal').classList.add('hidden');
+        if ($('#wback')) $('#wback').onclick = () => { step--; render(); };
+        if ($('#wnext')) $('#wnext').onclick = () => { if (validStep()) { step++; render(); } };
+        if (step === 2) wireImages();
+      }
+      $('#modal').classList.remove('hidden');
+      $('#mf').oninput = e => { const t = e.target, k = t.dataset?.k, ak = t.dataset?.ak;
+        if (ak !== undefined && ak !== '') d.attributes[ak] = t.value;
+        if (!k) return;
+        if (k === 'topcat') { d.topcat = t.value; d.subcat = ''; render(); return; }
+        if (k === 'subcat') { d.subcat = t.value; render(); return; }
+        d[k] = t.type === 'checkbox' ? t.checked : t.value; };
+      $('#mf').onsubmit = e => { e.preventDefault();
+        if (step < 5) { if (validStep()) { step++; render(); } return; }
+        if (!String(d.name || '').trim() || !leaf()) { toast('Product name and category are required.'); step = 1; render(); return; }
+        if (!d.images.length) { toast('Main product picture is required.'); step = 2; render(); return; }
+        tryit(async () => {
+          const btn = e.target.querySelector('button:not([type="button"])'); if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+          const attributes = {}; for (const [kk, vv] of Object.entries(d.attributes)) if (String(vv || '').trim()) attributes[kk] = String(vv).trim();
+          const body = { name: d.name.trim(), category_id: leaf() || null, brand: d.brand, model: d.model, description: d.description, key_features: d.key_features,
+            images: d.images, image_url: d.images[0], price: d.price, compare_at_price: d.compare_at_price === '' ? null : d.compare_at_price, stock: d.stock, low_stock_at: d.low_stock_at,
+            sku: d.sku, condition: d.condition, attributes, weight: d.weight, dimensions: d.dimensions, shipping_class: d.shipping_class, dispatch_time: d.dispatch_time,
+            return_eligible: d.return_eligible, status: d.status };
+          await api(copy || !p ? '/products' : '/products/' + p.id, { method: copy || !p ? 'POST' : 'PUT', body });
+          $('#modal').classList.add('hidden'); toast('Product saved'); go(view);
+        }); };
+      render();
+      if (matchMedia('(pointer:fine)').matches) $('#mf').querySelector('[data-k="name"]')?.focus();
+    };
+    const del = p => { $('#mt').textContent = 'Delete product'; $('#mf').innerHTML = `<p>Delete <b>${esc(p.name)}</b>?</p><p class="hint">If it has sales history it will be archived (hidden from customers) instead of permanently deleted. This cannot be undone.</p><button type="button" class="btn red" id="dok">Delete</button> <button type="button" class="btn ghost" id="cx">Cancel</button>`; $('#modal').classList.remove('hidden'); $('#cx').onclick = () => $('#modal').classList.add('hidden'); $('#cx').focus(); $('#dok').onclick = () => tryit(async () => { const r = await api('/products/' + p.id, { method: 'DELETE' }); $('#modal').classList.add('hidden'); toast(r.mode === 'archived' ? 'Archived (has sales history) — hidden from customers' : 'Product deleted'); go(view); }); };
     const draw = async () => {
       const rows = await api('/products?q=' + encodeURIComponent($('#sq').value || ''));
-      $('#pt').innerHTML = table(['', 'Name', 'Category', 'Price', 'Stock', 'Avail.', 'Active', ''], rows.map(p => `<tr><td>${p.image_url ? `<img class="th" src="${esc(p.image_url)}">` : ''}</td><td>${esc(p.name)}</td><td>${esc(p.category || '')}</td><td>${kes(p.price)}</td><td>${p.stock}</td><td>${p.available}</td><td>${p.active ? '✓' : '—'}</td><td><button class="btn sm" data-e="${p.id}">Edit</button> <button class="btn sm ghost" data-s="${p.id}">± Stock</button></td></tr>`));
-      $('#pt').onclick = e => { const id = e.target.dataset.e || e.target.dataset.s; if (!id) return; const p = rows.find(r => r.id == id);
-        if (e.target.dataset.e) ed(p); else form('Adjust stock: ' + p.name, [{ k: 'delta', label: 'Change (+/-)', type: 'number', v: 0 }, { k: 'note', label: 'Reason', v: '' }], b => api(`/products/${id}/stock`, { method: 'POST', body: b })); };
+      $('#pt').innerHTML = table(['', 'Name', 'Category', 'Price', 'Stock', 'Avail.', 'Status', ''], rows.map(p => `<tr><td>${p.image_url ? `<img class="th" width="44" height="44" alt="${esc(p.name)}" src="${esc(p.image_url)}">` : '<span class="tag">No picture</span>'}</td><td>${esc(p.name)}${p.brand_name ? `<br><small>${esc(p.brand_name)}</small>` : ''}</td><td>${esc(p.category || '')}</td><td>${kes(p.price)}</td><td>${p.stock}</td><td>${p.available}</td><td><span class="tag">${esc(p.status || (p.active ? 'published' : 'archived'))}</span></td><td><button class="btn sm" data-e="${p.id}">Edit</button> <button class="btn sm ghost" data-s="${p.id}">± Stock</button> <button class="btn sm ghost" data-cp="${p.id}" aria-label="Duplicate ${esc(p.name)}">Duplicate</button> <button class="btn sm red" data-d="${p.id}" aria-label="Delete ${esc(p.name)}">Delete</button></td></tr>`));
+      $('#pt').onclick = e => { const id = e.target.dataset.e || e.target.dataset.s || e.target.dataset.d || e.target.dataset.cp; if (!id) return; const p = rows.find(r => r.id == id);
+        if (e.target.dataset.cp) tryit(() => productForm(p, true)); else if (e.target.dataset.e) tryit(() => productForm(p)); else if (e.target.dataset.d) del(p); else form('Adjust stock: ' + p.name, [{ k: 'delta', label: 'Change (+/-)', type: 'number', v: 0 }, { k: 'note', label: 'Reason', v: '' }], b => api(`/products/${id}/stock`, { method: 'POST', body: b })); };
     };
     v.innerHTML = `<div class="bar"><input id="sq" placeholder="Search products"><button class="btn" id="np">+ Product</button><button class="btn ghost" id="nc">+ Category</button></div><div id="pt"></div>`;
-    $('#sq').oninput = () => tryit(draw); $('#np').onclick = () => ed(); $('#nc').onclick = () => form('New category', [{ k: 'name', label: 'Name', v: '' }], b => api('/categories', { method: 'POST', body: b })); await draw();
+    $('#sq').oninput = () => tryit(draw); $('#np').onclick = () => tryit(() => productForm()); $('#nc').onclick = () => form('New category', [{ k: 'name', label: 'Name', v: '' }, { k: 'parent_id', label: 'Parent category (blank = top-level)', type: 'select', v: '', options: [['', '— top-level —'], ...cats.filter(c => !c.parent_id).map(c => [c.id, c.name])] }], b => api('/categories', { method: 'POST', body: b })); await draw();
   },
   async Orders(v) {
     v.innerHTML = `<div class="bar"><select id="sf"><option value="">All statuses</option>${['awaiting_payment', 'paid', 'shipped', 'delivered', 'review', 'expired', 'failed', 'cancelled', 'refunded'].map(s => `<option>${s}</option>`).join('')}</select></div><div id="ot"></div>`;
@@ -57,8 +180,9 @@ const pages = {
   async Inventory(v) { v.innerHTML = table(['When', 'Product', 'Type', 'Qty', 'Order', 'Note'], (await api('/stock-movements')).map(m => `<tr><td>${dt(m.created_at)}</td><td>${esc(m.name)}</td><td>${tag(m.kind)}</td><td>${m.qty}</td><td>${m.order_id || ''}</td><td>${esc(m.note || '')}</td></tr>`)); },
   async Chats(v) {
     v.innerHTML = `<div class="chat"><div class="card list" id="cl"></div><div class="card pane"><div id="ch" class="msgs"></div><div id="cc"></div></div></div>`; let cur;
-    const list = async () => { const r = await api('/conversations'); $('#cl').innerHTML = r.map(c => `<div data-i="${c.id}"><b>${esc(c.name || c.phone)}</b> ${c.human_handoff ? '🧑' : '🤖'}<br><small>${esc((c.last || '').slice(0, 50))}</small></div>`).join(''); window._cv = r; };
-    const open = async id => { cur = id; const m = await api('/conversations/' + id), c = window._cv.find(x => x.id == id), box = $('#ch'); box.innerHTML = m.map(x => `<div class="m ${x.direction}">${esc(x.body)}</div>`).join(''); box.scrollTop = 1e9;
+    const who = (src, dir) => dir === 'in' || src === 'customer' ? 'Customer' : ({ ai: 'AI agent', human: 'Staff', system: 'System', openwa: 'OpenWA' })[src] || 'Shop';
+    const list = async () => { const r = await api('/conversations'); $('#cl').innerHTML = r.map(c => `<button type="button" class="conv" data-i="${c.id}"><b>${esc(c.name || c.phone)}</b> ${c.human_handoff ? '<span class="tag pending">Human</span>' : '<span class="tag ai">AI</span>'}<br><span class="tag">${esc(who(c.last_source, c.last_dir))}</span> <small>${esc((c.last || '').slice(0, 50))}</small></button>`).join(''); window._cv = r; };
+    const open = async id => { cur = id; const m = await api('/conversations/' + id), c = window._cv.find(x => x.id == id), box = $('#ch'); box.innerHTML = m.map(x => `<div class="m ${x.direction}"><small class="who">${esc(who(x.source, x.direction))}</small>${esc(x.body)}</div>`).join(''); box.scrollTop = 1e9;
       $('#cc').innerHTML = `<div class="bar" style="margin-top:8px"><input id="mi" placeholder="Reply as human…"><button class="btn" id="ms">Send</button><button class="btn ghost" id="mh">${c?.human_handoff ? 'Give back to AI' : 'Take over'}</button></div>`;
       $('#ms').onclick = () => tryit(async () => { await api(`/conversations/${id}/send`, { method: 'POST', body: { body: $('#mi').value } }); await open(id); });
       $('#mh').onclick = () => tryit(async () => { await api(`/conversations/${id}/handoff`, { method: 'POST', body: { on: !c.human_handoff } }); await list(); await open(id); }); };
@@ -78,14 +202,16 @@ const pages = {
 };
 const menu = { staff: ['Overview', 'Orders', 'Customers', 'Chats'], manager: ['Products', 'Inventory', 'Payments'], admin: ['Staff', 'Settings', 'Audit'] };
 const RANK = { staff: 1, manager: 2, admin: 3 };
-async function go(p) { view = p; clearInterval(timer); $('#title').textContent = p; $('#side').classList.remove('open'); document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.textContent === p)); $('#view').onclick = null; await tryit(() => pages[p]($('#view'))); }
+async function go(p) { view = p; clearInterval(timer); $('#title').textContent = p; try { history.replaceState(null, '', '#' + p); } catch {} $('#side').classList.remove('open'); $('#scrim').classList.add('hidden'); const _v = $('#view'); _v.classList.remove('pagein'); void _v.offsetWidth; _v.classList.add('pagein'); _v.innerHTML = '<div class="grid" aria-hidden="true"><div class="card skel" style="height:100px"></div><div class="card skel" style="height:100px"></div><div class="card skel" style="height:100px"></div></div><div class="card skel" style="height:280px" aria-hidden="true"></div>'; document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.textContent === p)); $('#view').onclick = null; try { await pages[p]($('#view')); } catch (e) { $('#view').innerHTML = `<div class="card"><h2>${esc(p)} unavailable</h2><p class="hint">${esc(e.message || 'Something went wrong.')}</p><button class="btn" id="retry">Retry</button></div>`; $('#retry').onclick = () => go(p); } }
 function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); }
 function boot(u) {
-  me = u; $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#who').textContent = u.name + ' · ' + u.role;
+  me = u; $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#who').textContent = u.name + ' · ' + u.role[0].toUpperCase() + u.role.slice(1);
   const items = Object.entries(menu).filter(([r]) => RANK[u.role] >= RANK[r]).flatMap(([, v]) => v);
-  $('#nav').innerHTML = items.map(i => `<a>${i}</a>`).join(''); $('#nav').onclick = e => e.target.tagName === 'A' && go(e.target.textContent); go('Overview');
+  $('#nav').innerHTML = items.map(i => `<a href="#" tabindex="0">${i}</a>`).join(''); $('#nav').onclick = e => { if (e.target.tagName === 'A') { e.preventDefault(); go(e.target.textContent.trim()); } }; $('#nav').onkeydown = e => { if (e.target.tagName === 'A' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(e.target.textContent.trim()); } }; { const _h = decodeURIComponent(location.hash.slice(1)); go(items.includes(_h) ? _h : 'Overview'); }
 }
 $('#lf').onsubmit = async e => { e.preventDefault(); try { boot(await api('/auth/login', { method: 'POST', body: { email: $('#le').value, password: $('#lp').value } })); } catch (x) { $('#lerr').textContent = x.message; } };
-$('#out').onclick = async () => { await api('/auth/logout', { method: 'POST' }); showLogin(); };
-$('#burger').onclick = () => $('#side').classList.toggle('open');
+$('#out').onclick = async () => { await api('/auth/logout', { method: 'POST' }); try { history.replaceState(null, '', location.pathname); } catch {} showLogin(); };
+$('#burger').onclick = () => { const o = $('#side').classList.toggle('open'); $('#scrim').classList.toggle('hidden', !o); };
+$('#scrim').onclick = () => { $('#side').classList.remove('open'); $('#scrim').classList.add('hidden'); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) $('#modal').classList.add('hidden'); });
 api('/auth/me').then(boot).catch(showLogin);

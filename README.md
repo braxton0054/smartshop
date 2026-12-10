@@ -2,14 +2,21 @@
 Node.js + Neon Postgres + Redis/BullMQ + OpenWA + PayHero + OpenAI. Vanilla JS admin at `/`.
 
 ## Deploy on Contabo VPS (Ubuntu)
-1. `apt install -y nodejs npm redis-server chromium-browser nginx certbot python3-certbot-nginx` (Node 18+; Chromium needed by OpenWA).
+1. `apt install -y nodejs npm redis-server nginx certbot python3-certbot-nginx` (Node 18+; WhatsApp goes through the OpenWA API — no Chromium/QR).
 2. Create a Neon DB; copy its connection string.
 3. `cp .env.example .env` and fill everything. `npm i && npm run migrate && npm run seed`.
 4. `npm i -g pm2 && pm2 start ecosystem.config.js && pm2 save && pm2 startup`.
-5. `pm2 logs smartshop` → scan the WhatsApp QR with the shop's phone (Linked devices). Session persists.
+5. Connect the OpenWA session in the OpenWA dashboard (status `ready`); `pm2 logs smartshop` should say `WhatsApp connected via OpenWA API`. Incoming messages are polled (plus a webhook when BASE_URL is public).
 6. nginx reverse proxy to :3000 + `certbot --nginx -d shop.yourdomain.com`. BASE_URL must be that https URL (PayHero calls `/webhooks/payhero`).
 7. Log in at BASE_URL with ADMIN_EMAIL/ADMIN_PASSWORD, add categories + products, edit `public/terms.html`.
 8. Test with a small real product (KES 10) end to end before launch. Cron `scripts/backup.sh`.
+
+## Deploy on Vercel (serverless)
+The Express app runs as a single Vercel Function (`api/index.js` → `src/app.js`); `public/` is served statically. Long-lived work doesn't exist on Vercel — instead WhatsApp messages arrive by webhook, and a cron tick (`GET /webhooks/cron`, see `vercel.json`) force-polls OpenWA once and sweeps expired orders every minute.
+1. Import the repo in Vercel. Add every `.env` var from `.env.example`, plus: `QUEUE_ENABLED=0` (no Redis/BullMQ), `CRON_SECRET=<long random>`, `BASE_URL=https://<your-app>.vercel.app`, and a real `JWT_SECRET`/`WEBHOOK_SECRET`.
+2. Hobby plan cron is daily-only — for every-minute ticks use Vercel Pro, or a free external pinger (cron-job.org/UptimeRobot) hitting `https://<domain>/webhooks/cron?token=<CRON_SECRET>` every minute.
+3. After deploy: update the `terms_url` setting to your Vercel domain, log in, and test a KES 10 order end to end. PayHero callbacks and the OpenWA webhook derive from `BASE_URL` automatically (the webhook re-registers itself on cold starts/cron ticks).
+4. Local/VPS mode is unchanged: leave `QUEUE_ENABLED` unset and Redis polling/BullMQ behave as before. `SKIP_WHATSAPP=1` runs the HTTP app without the WhatsApp loop (dev/testing).
 
 ## How payments stay safe
 - STK push → order `awaiting_payment`, stock reserved 10 min.

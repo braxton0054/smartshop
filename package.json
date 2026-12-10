@@ -2,7 +2,9 @@
   "name": "smartshop",
   "version": "1.0.0",
   "main": "src/server.js",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node src/server.js",
     "migrate": "node scripts/migrate.js",
@@ -10,7 +12,6 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.600.0",
-    "@open-wa/wa-automate": "^4.76.0",
     "bcryptjs": "^2.4.3",
     "bullmq": "^5.0.0",
     "cookie-parser": "^1.4.6",

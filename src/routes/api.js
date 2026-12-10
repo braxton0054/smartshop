@@ -2,7 +2,7 @@ const router = require('express').Router();
 const jwt = require('jsonwebtoken'), bcrypt = require('bcryptjs'), multer = require('multer'), crypto = require('crypto');
 const { S3Client, PutObjectCommand, ListObjectsV2Command } = require('@aws-sdk/client-s3');
 const { q, tx } = require('../db');
-const { audit, httpError, bus, normPhone } = require('../util');
+const { audit, httpError, bus, normPhone, bustSettings } = require('../util');
 const rate = require('express-rate-limit');
 const orders = require('../orders');
 const wa = require('../whatsapp');
@@ -228,7 +228,7 @@ router.put('/staff/:id', need('admin'), h(async (req, res) => {
 }));
 const KEYS = ['business_name', 'ai_enabled', 'ai_model', 'ai_prompt', 'delivery_fee', 'terms_url', 'support_phone'];
 router.get('/settings', need('admin'), h(async (req, res) => res.json(Object.fromEntries((await q('select key,value from settings')).rows.map(r => [r.key, r.value])))));
-router.put('/settings', need('admin'), h(async (req, res) => {
+router.put('/settings', need('admin'), h(async (req, res) => { bustSettings();
   for (const k of KEYS) if (k in req.body) await q('insert into settings(key,value) values($1,$2) on conflict(key) do update set value=$2', [k, String(req.body[k])]);
   audit(req.user.id, 'settings', { keys: Object.keys(req.body) }); res.json({ ok: true });
 }));

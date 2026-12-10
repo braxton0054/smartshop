@@ -41,7 +41,7 @@ async function run(name, a, ctx) {
       const r = await q(`select p.id,p.name,p.price,p.compare_at_price,p.condition,p.model,b.name brand,p.stock-p.reserved available,p.image_url,c.name category,(select coalesce(jsonb_object_agg(key,value),'{}'::jsonb) from product_attributes pa where pa.product_id=p.id) attributes from products p left join categories c on c.id=p.category_id left join brands b on b.id=p.brand_id
         where p.active and ($1='' or p.name ilike '%'||$1||'%' or p.description ilike '%'||$1||'%') and ($2='' or c.name ilike $2) order by (p.stock-p.reserved>0) desc,p.id desc limit 8`, [a.query || '', a.category || '']);
       // Display the actual product pictures alongside the results (staff-uploaded Contabo images), capped to avoid spam.
-      if (ctx.sendImage) for (const x of r.rows.filter(y => y.image_url).slice(0, 4)) await ctx.sendImage(x.image_url, `${x.name} — KES ${x.price}`).catch(e => console.error('product pic', e.message));
+      if (ctx.sendImage) await Promise.all(r.rows.filter(y => y.image_url).slice(0, 4).map(x => ctx.sendImage(x.image_url, `${x.name} — KES ${x.price}`).catch(e => console.error('product pic', e.message))));
       return r.rows.map(({ image_url, ...x }) => x);
     }
     case 'list_products': {
@@ -102,15 +102,20 @@ async function run(name, a, ctx) {
 }
 
 exports.reply = async (customer, ctx) => {
-  const biz = await setting('business_name', 'SmartShop');
-  const custom = await setting('ai_prompt', '');
-  const model = await setting('ai_model', 'gpt-4o-mini');
-  const hist = (await q('select direction,body from messages where customer_id=$1 order by id desc limit 14', [customer.id])).rows.reverse();
-  // Live catalogue snapshot + per-customer memory (DB is source of truth; customer is keyed by phone, name from WhatsApp).
-  const catRows = (await q(`select p.id,p.name,p.price,p.compare_at_price,p.stock-p.reserved available,b.name brand,c.name category,(select coalesce(jsonb_object_agg(key,value),'{}'::jsonb) from product_attributes pa where pa.product_id=p.id) attributes from products p left join categories c on c.id=p.category_id left join brands b on b.id=p.brand_id where p.active and p.status='published' order by p.id limit 61`)).rows;
+  // All independent lookups in one parallel batch (was 6 sequential round-trips; settings are cached in util).
+  const [biz, custom, model, histR, catRowsR, ordR] = await Promise.all([
+    setting('business_name', 'SmartShop'),
+    setting('ai_prompt', ''),
+    setting('ai_model', 'gpt-4o-mini'),
+    q('select direction,body from messages where customer_id=$1 order by id desc limit 14', [customer.id]),
+    q(`select p.id,p.name,p.price,p.compare_at_price,p.stock-p.reserved available,b.name brand,c.name category,(select coalesce(jsonb_object_agg(key,value),'{}'::jsonb) from product_attributes pa where pa.product_id=p.id) attributes from products p left join categories c on c.id=p.category_id left join brands b on b.id=p.brand_id where p.active and p.status='published' order by p.id limit 61`),
+    q('select count(*)::int n from orders where customer_id=$1', [customer.id]),
+  ]);
+  const hist = histR.rows.reverse();
+  const catRows = catRowsR.rows;
   const catalog = catRows.slice(0, 60).map(p => `#${p.id} ${p.name} — KES ${p.price}${p.compare_at_price && +p.compare_at_price > +p.price ? ` (was KES ${p.compare_at_price})` : ''} — ${p.available > 0 ? `${p.available} in stock` : 'OUT OF STOCK'}${p.brand ? ` — ${p.brand}` : ''}${p.category ? ` — ${p.category}` : ''}${Object.keys(p.attributes || {}).length ? ' — ' + Object.entries(p.attributes).map(([k, v]) => `${k}: ${v}`).join(', ') : ''}`).join('\n') || '(no products yet)';
   const catMore = catRows.length > 60 ? '\n...more products exist — use list_products/search_products for the rest.' : '';
-  const ordN = (await q('select count(*)::int n from orders where customer_id=$1', [customer.id])).rows[0].n;
+  const ordN = ordR.rows[0].n;
   const memNotes = Array.isArray(customer.memory?.notes) ? customer.memory.notes : [];
   const messages = [{ role: 'system', content:
     `You are the WhatsApp sales assistant for ${biz}, a shop in Kenya selling physical products. Currency is KES.${soulSection}

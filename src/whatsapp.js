@@ -8,7 +8,7 @@ const orders = require('./orders');
 const { bus, setting } = require('./util');
 const { notify } = require('./mail');
 
-const POLL_MS = +process.env.OPENWA_POLL_MS || 5000;
+const POLL_MS = +process.env.OPENWA_POLL_MS || 2500;
 const POLL_LIMIT = 50;
 const chains = new Map(), hits = new Map();
 const seen = new Set(); // processed message ids (poll + webhook dedupe)

@@ -36,6 +36,7 @@ alter table customers add column if not exists chat_id text;
 alter table customers add column if not exists last_seen_at timestamptz;
 alter table customers add column if not exists memory jsonb not null default '{}'::jsonb;
 update customers set last_seen_at=created_at where last_seen_at is null;
+alter table orders add column if not exists email text;
 alter table messages add column if not exists source text;
 alter table messages add column if not exists wa_id text;
 create unique index if not exists idx_messages_wa on messages(wa_id) where wa_id is not null;
@@ -91,11 +92,13 @@ async function resolvePhone(chatId) {
 
 function normalize(m) {
   if (!m || typeof m !== 'object') return null;
-  const body = String(m.body ?? m.text ?? m._data?.body ?? '').slice(0, 4000);
-  const chatId = String(m.chatId || m.from || m.chat?.id || '');
+  const isVote = ['poll_vote', 'vote', 'vote_update', 'poll_update'].includes(m.type);
+  const voted = (m.selectedOptions || m.selected_options || []).map(o => (typeof o === 'object' ? o.name : o)).filter(Boolean).join(', ');
+  const body = String(isVote ? `[poll vote] ${voted || m.body || m.text || 'voted'}` : (m.body ?? m.text ?? m._data?.body ?? '')).slice(0, 4000);
+  const chatId = String(m.chatId || m.from || (typeof m.voter === 'string' ? m.voter : '') || m.chat?.id || '');
   const direction = m.direction || (m.fromMe === true ? 'outgoing' : m.fromMe === false ? 'incoming' : undefined);
   const isGroup = chatId.endsWith('@g.us') || m.isGroupMsg === true || m.isGroup === true;
-  const type = m.type === 'text' ? 'chat' : m.type;
+  const type = isVote ? 'chat' : (m.type === 'text' ? 'chat' : m.type);
   const pushname = (typeof m.chatName === 'string' && m.chatName && !/^\d+$/.test(m.chatName)) ? m.chatName : (m.sender?.pushname || m.pushname || null);
   return { id: m.id || m.waMessageId || null, chatId, body, type, direction, isGroup, pushname };
 }
@@ -107,6 +110,16 @@ async function sendImageFor(chatId, url, caption) {
   if (!/^https:\/\//.test(url || '')) throw new Error('image url must be https');
   const { sid } = cfg();
   await api(`/sessions/${sid}/messages/send-image`, { method: 'POST', body: { chatId, url, caption: caption || '' } });
+}
+
+// Native WhatsApp poll (OpenWA POST /messages/send-poll {chatId, name, options}); logged as an AI message.
+async function sendPollFor(chatId, name, options, cid) {
+  const { sid } = cfg();
+  const r = await api(`/sessions/${sid}/messages/send-poll`, { method: 'POST', body: { chatId, name: String(name).slice(0, 120), options: (options || []).map(o => String(o).slice(0, 60)).slice(0, 12) } });
+  const waId = r?.waMessageId || r?.id || r?.message?.waMessageId || r?.message?.id || null;
+  if (waId) markSeen(waId);
+  if (cid) await log(cid, 'out', `Poll: ${name}\n${(options || []).join(' | ')}`, 'ai', waId);
+  return r;
 }
 
 const send = async (phone, text, cid, source = 'human') => {
@@ -147,7 +160,7 @@ async function processMsg(msg, phone) {
     if (url) await send(phone, `Welcome to ${await setting('business_name', 'SmartShop')}! By ordering you agree to our Terms & Conditions: ${url}`, c.id, 'system');
     await q('update customers set terms_sent=true where id=$1', [c.id]);
   }
-  const text = await ai.reply(c, { sendImage: (url, cap) => sendImageFor(msg.chatId, url, cap) });
+  const text = await ai.reply(c, { sendImage: (url, cap) => sendImageFor(msg.chatId, url, cap), sendPoll: (name, options) => sendPollFor(msg.chatId, name, options, c.id) });
   if (text) await send(phone, text, c.id, 'ai');
 }
 

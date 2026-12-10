@@ -1,11 +1,12 @@
 const { q, tx } = require('./db');
 const payhero = require('./payhero');
 const { bus, audit } = require('./util');
+const { sendTo } = require('./mail');
 const { expiryQueue } = require('./queue');
 const HOLD_MIN = 10;
 
 // Create order, reserve stock, send STK push.
-exports.checkout = async ({ customerId, phone, address, name }) => {
+exports.checkout = async ({ customerId, phone, address, name, email }) => {
   const order = await tx(async c => {
     const items = (await c.query(`select ci.product_id,ci.qty,p.name,p.price from cart_items ci join products p on p.id=ci.product_id where ci.customer_id=$1 order by ci.product_id`, [customerId])).rows;
     if (!items.length) throw new Error('Cart is empty');
@@ -16,7 +17,7 @@ exports.checkout = async ({ customerId, phone, address, name }) => {
       total += i.price * i.qty;
     }
     total += Number((await c.query(`select value from settings where key='delivery_fee'`)).rows[0]?.value || 0);
-    const o = (await c.query(`insert into orders(customer_id,status,total,address,phone,expires_at) values($1,'awaiting_payment',$2,$3,$4,now()+($5||' minutes')::interval) returning *`, [customerId, total, address, phone, HOLD_MIN])).rows[0];
+    const o = (await c.query(`insert into orders(customer_id,status,total,address,phone,expires_at,email) values($1,'awaiting_payment',$2,$3,$4,now()+($5||' minutes')::interval,$6) returning *`, [customerId, total, address, phone, HOLD_MIN, email || null])).rows[0];
     for (const i of items) {
       await c.query('insert into order_items(order_id,product_id,name,price,qty) values($1,$2,$3,$4,$5)', [o.id, i.product_id, i.name, i.price, i.qty]);
       await c.query(`insert into stock_movements(product_id,kind,qty,order_id) values($1,'reserve',$2,$3)`, [i.product_id, i.qty, o.id]);
@@ -88,6 +89,15 @@ async function confirm(externalRef, callbackBody) {
     return 'paid';
   });
   if (result === 'paid' || result === 'review') bus.emit('order:' + result, { orderId: pay.order_id, receipt });
+  // Emailed invoice to the address the customer gave at checkout (paid orders only).
+  if (result === 'paid' || result === 'review') {
+    const ord = (await q('select email,total,address,phone from orders where id=$1', [pay.order_id])).rows[0];
+    if (ord?.email) {
+      const items = (await q('select name,qty,price from order_items where order_id=$1', [pay.order_id])).rows;
+      const body = `SmartShop invoice\nOrder #${pay.order_id}${receipt ? ` | M-Pesa receipt: ${receipt}` : ''}\n\n${items.map(i => `${i.qty} x ${i.name} — KES ${Number(i.price) * i.qty}`).join('\n')}\nTotal: KES ${ord.total}\nDelivery to: ${ord.address || '-'} | Payment phone: ${ord.phone || '-'}\n\nThank you for shopping with SmartShop.`;
+      sendTo(ord.email, `SmartShop invoice #${pay.order_id}`, body).then(ok => { if (ok) console.log('invoice emailed order', pay.order_id, 'to', ord.email); }).catch(e => console.error('invoice mail', e.message));
+    }
+  }
   return result;
 }
 exports.confirm = confirm;

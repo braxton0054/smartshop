@@ -2,7 +2,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const kes = n => 'KES ' + Number(n || 0).toLocaleString('en-KE');
 const dt = s => new Date(s).toLocaleString('en-KE', { dateStyle: 'short', timeStyle: 'short' });
-let me, timer, view;
+let me, timer, view, navSeq = 0;
 async function api(p, o = {}) {
   const r = await fetch('/api' + p, { method: o.method || 'GET', headers: o.body ? { 'Content-Type': 'application/json' } : {}, body: o.body ? JSON.stringify(o.body) : undefined });
   const d = await r.json().catch(() => ({}));
@@ -212,11 +212,18 @@ const pages = {
     const s = await api('/settings'); v.innerHTML = `<form class="card" id="sf2" style="max-width:640px"><label>Business name</label><input name="business_name" value="${esc(s.business_name)}"><label>AI replies</label><select name="ai_enabled"><option value="true" ${s.ai_enabled === 'true' ? 'selected' : ''}>On</option><option value="false" ${s.ai_enabled !== 'true' ? 'selected' : ''}>Off (humans only)</option></select><label>OpenAI model</label><input name="ai_model" value="${esc(s.ai_model)}"><label>Extra AI instructions (tone, policies, delivery areas…)</label><textarea name="ai_prompt" rows="6">${esc(s.ai_prompt)}</textarea><label>Delivery fee (KES)</label><input name="delivery_fee" type="number" value="${esc(s.delivery_fee)}"><label>Terms URL</label><input name="terms_url" value="${esc(s.terms_url)}"><button class="btn">Save settings</button></form>`;
     $('#sf2').onsubmit = e => { e.preventDefault(); tryit(async () => { await api('/settings', { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) }); toast('Saved'); }); };
   },
+  async Soul(v) {
+    const s = await api('/soul');
+    v.innerHTML = `<form class="card" id="soulf"><h2>Agent Soul (SOUL.md)</h2><p class="hint">This file defines the AI agent's persona, formal tone and emoji policy. Saving applies immediately (hot-reloaded) — no restart needed.</p><textarea id="souled" class="soul-ed" rows="24" spellcheck="false" aria-label="SOUL.md content">${esc(s.content)}</textarea><p class="hint" id="souln">${s.content.length} chars</p><button class="btn">Save soul</button></form>`;
+    const ta = $('#souled');
+    ta.oninput = () => $('#souln').textContent = ta.value.length + ' chars';
+    $('#soulf').onsubmit = e => { e.preventDefault(); tryit(async () => { const btn = e.target.querySelector('button'); btn.disabled = true; btn.textContent = 'Saving…'; try { await api('/soul', { method: 'PUT', body: { content: ta.value } }); toast('Soul saved — agent updated'); } finally { btn.disabled = false; btn.textContent = 'Save soul'; } }); };
+  },
   async Audit(v) { v.innerHTML = table(['When', 'Who', 'Action', 'Detail'], (await api('/audit')).map(a => `<tr><td>${dt(a.created_at)}</td><td>${esc(a.staff || '')}</td><td>${esc(a.action)}</td><td class="w">${esc(JSON.stringify(a.detail))}</td></tr>`)); }
 };
-const menu = { staff: ['Overview', 'Orders', 'Customers', 'Chats'], manager: ['Products', 'Inventory', 'Payments'], admin: ['Staff', 'Settings', 'Audit'] };
+const menu = { staff: ['Overview', 'Orders', 'Customers', 'Chats'], manager: ['Products', 'Inventory', 'Payments'], admin: ['Staff', 'Settings', 'Soul', 'Audit'] };
 const RANK = { staff: 1, manager: 2, admin: 3 };
-async function go(p) { view = p; clearInterval(timer); $('#title').textContent = p; try { history.replaceState(null, '', '#' + p); } catch {} $('#side').classList.remove('open'); $('#scrim').classList.add('hidden'); const _v = $('#view'); _v.classList.remove('pagein'); void _v.offsetWidth; _v.classList.add('pagein'); _v.innerHTML = '<div class="grid" aria-hidden="true"><div class="card skel" style="height:100px"></div><div class="card skel" style="height:100px"></div><div class="card skel" style="height:100px"></div></div><div class="card skel" style="height:280px" aria-hidden="true"></div>'; document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.textContent === p)); document.querySelectorAll('#mnav a[data-p]').forEach(a => a.classList.toggle('on', a.dataset.p === p)); $('#view').onclick = null; try { await pages[p]($('#view')); } catch (e) { $('#view').innerHTML = `<div class="card"><h2>${esc(p)} unavailable</h2><p class="hint">${esc(e.message || 'Something went wrong.')}</p><button class="btn" id="retry">Retry</button></div>`; $('#retry').onclick = () => go(p); } }
+async function go(p) { view = p; const seq = ++navSeq; clearInterval(timer); $('#title').textContent = p; try { history.replaceState(null, '', '#' + p); } catch {} $('#side').classList.remove('open'); $('#scrim').classList.add('hidden'); const _v = $('#view'); _v.classList.remove('pagein'); void _v.offsetWidth; _v.classList.add('pagein'); _v.innerHTML = '<div class="grid" aria-hidden="true"><div class="card skel" style="height:100px"></div><div class="card skel" style="height:100px"></div><div class="card skel" style="height:100px"></div></div><div class="card skel" style="height:280px" aria-hidden="true"></div>'; document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.textContent === p)); document.querySelectorAll('#mnav a[data-p]').forEach(a => a.classList.toggle('on', a.dataset.p === p)); $('#view').onclick = null; try { await pages[p]($('#view')); if (seq !== navSeq) return go(view); } catch (e) { $('#view').innerHTML = `<div class="card"><h2>${esc(p)} unavailable</h2><p class="hint">${esc(e.message || 'Something went wrong.')}</p><button class="btn" id="retry">Retry</button></div>`; $('#retry').onclick = () => go(p); } }
 function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); }
 function boot(u) {
   me = u; $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#who').textContent = u.name + ' · ' + u.role[0].toUpperCase() + u.role.slice(1);

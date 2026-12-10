@@ -6,6 +6,9 @@ const { audit, httpError, bus, normPhone } = require('../util');
 const rate = require('express-rate-limit');
 const orders = require('../orders');
 const wa = require('../whatsapp');
+const ai = require('../ai');
+const fs = require('fs'), path = require('path');
+const SOUL_PATH = path.join(__dirname, '../../SOUL.md');
 const h = fn => (req, res, next) => fn(req, res).catch(next);
 const RANK = { staff: 1, manager: 2, admin: 3 };
 const need = role => (req, res, next) => RANK[req.user.role] >= RANK[role] ? next() : next(httpError(403, 'Not allowed'));
@@ -225,6 +228,22 @@ router.get('/settings', need('admin'), h(async (req, res) => res.json(Object.fro
 router.put('/settings', need('admin'), h(async (req, res) => {
   for (const k of KEYS) if (k in req.body) await q('insert into settings(key,value) values($1,$2) on conflict(key) do update set value=$2', [k, String(req.body[k])]);
   audit(req.user.id, 'settings', { keys: Object.keys(req.body) }); res.json({ ok: true });
+}));
+// Agent persona file (SOUL.md) — admin-only view/edit with instant hot-reload of the agent prompt.
+router.get('/soul', need('admin'), h(async (req, res) => {
+  let content = '';
+  try { content = fs.readFileSync(SOUL_PATH, 'utf8'); } catch {}
+  res.json({ content });
+}));
+router.put('/soul', need('admin'), h(async (req, res) => {
+  const content = String(req.body.content || '');
+  if (content.trim().length < 100 || content.length > 20000) throw httpError(400, 'Soul must be 100-20000 characters');
+  const tmp = SOUL_PATH + '.tmp';
+  fs.writeFileSync(tmp, content.endsWith('\n') ? content : content + '\n');
+  fs.renameSync(tmp, SOUL_PATH);
+  ai.reloadSoul();
+  audit(req.user.id, 'soul_update', { len: content.length });
+  res.json({ ok: true });
 }));
 router.get('/audit', need('admin'), h(async (req, res) => res.json((await q('select a.*,s.name staff from audit_logs a left join staff s on s.id=a.staff_id order by a.id desc limit 200')).rows)));
 

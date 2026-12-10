@@ -171,6 +171,7 @@ canvas{width:100%;height:220px}
 .libitem small{display:block;font-size:11px;color:var(--m);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hint{display:block;color:var(--m);font-size:13px;margin:-2px 0 10px}
 .req{color:var(--danger)}
+.soul-ed{font-family:var(--mono);font-size:13px;line-height:1.55;min-height:340px}
 /* mobile */
 @media (max-width:800px){
   aside{position:fixed;left:0;top:0;transform:translateX(-105%);transition:transform .25s var(--ease);box-shadow:var(--sh2);width:min(280px,84vw)}

@@ -10,9 +10,13 @@ const openai = new OpenAI({
 });
 
 // Persona lives in SOUL.md (repo root) — edit it there, restart the server to reload.
-let SOUL = '';
-try { SOUL = fs.readFileSync(path.join(__dirname, '../SOUL.md'), 'utf8').trim().slice(0, 6000); } catch {}
-const soulSection = SOUL ? `\n\nSOUL.md — your persona (follow strictly):\n${SOUL}\n` : '\nYou are formal and polite; use appropriate emoji sparingly (max 1-2, only when relevant).\n';
+let SOUL = '', soulSection = '';
+function loadSoul() {
+  try { SOUL = fs.readFileSync(path.join(__dirname, '../SOUL.md'), 'utf8').trim().slice(0, 6000); } catch { SOUL = ''; }
+  soulSection = SOUL ? `\n\nSOUL.md — your persona (follow strictly):\n${SOUL}\n` : '\nYou are formal and polite; use appropriate emoji sparingly (max 1-2, only when relevant).\n';
+}
+loadSoul();
+exports.reloadSoul = loadSoul; // dashboard Soul editor hot-reloads the persona after a save
 
 const fn = (name, description, properties = {}, required = []) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } });
 const tools = [

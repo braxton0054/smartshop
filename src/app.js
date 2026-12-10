@@ -5,6 +5,8 @@ app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], 
 app.use(express.json({ limit: '200kb' }));
 app.use(cookie());
 app.use('/api/auth/login', rate({ windowMs: 15 * 60 * 1000, max: 15 }));
+// Dashboard-configured PayHero callback lives at the root path; rewrite it to the webhooks router.
+app.use((req, res, next) => { if (req.path === '/payheroCallback') req.url = '/webhooks/payhero' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''); next(); });
 app.use('/webhooks', require('./routes/webhooks'));
 app.use('/api', require('./routes/api'));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, '../public/admin.html')));

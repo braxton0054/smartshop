@@ -89,9 +89,9 @@ const pages = {
       function stepHtml() {
         if (step === 1) return `<p class="hint">Step 1 of 5 — Basic details. Enter the product name, category and brand.</p>
           ${fld('Product name *', inp('name', d.name, 'required placeholder="e.g. Samsung Galaxy A16"'))}
-          ${fld('Category *', `<select data-k="topcat" name="topcat"><option value="">— select —</option>${meta.categories.filter(c => !c.parent_id).map(c => `<option value="${c.id}" ${String(c.id) === String(d.topcat) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`)}
-          ${fld('Subcategory', `<select data-k="subcat" name="subcat"><option value="">— none —</option>${meta.categories.filter(c => c.parent_id && String(c.parent_id) === String(d.topcat)).map(c => `<option value="${c.id}" ${String(c.id) === String(d.subcat) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`)}
-          ${fld('Brand', `<input data-k="brand" name="brand" list="brandlist" value="${esc(d.brand)}"><datalist id="brandlist">${meta.brands.map(b => `<option value="${esc(b.name)}">`).join('')}</datalist>`)}
+          ${fld('Category *', `<div class="selrow"><select data-k="topcat" name="topcat"><option value="">— select —</option>${meta.categories.filter(c => !c.parent_id).map(c => `<option value="${c.id}" ${String(c.id) === String(d.topcat) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select><button type="button" class="btn sm ghost" id="waddcat" aria-label="Add a new top-level category">+</button></div><div class="selrow hidden" id="rowcat"><input id="newcat" placeholder="New category name" aria-label="New category name"><button type="button" class="btn sm" id="newcatadd">Add</button></div>${!meta.categories.some(c => !c.parent_id) ? '<small class="hint">No categories yet — use + to add your first one.</small>' : ''}`)}
+          ${fld('Subcategory', `<div class="selrow"><select data-k="subcat" name="subcat"><option value="">— none —</option>${meta.categories.filter(c => c.parent_id && String(c.parent_id) === String(d.topcat)).map(c => `<option value="${c.id}" ${String(c.id) === String(d.subcat) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select><button type="button" class="btn sm ghost" id="waddsub" aria-label="Add a subcategory" ${d.topcat ? '' : 'disabled'}>+</button></div><div class="selrow hidden" id="rowsub"><input id="newsub" placeholder="New subcategory name" aria-label="New subcategory name"><button type="button" class="btn sm" id="newsubadd">Add</button></div>${d.topcat && !meta.categories.some(c => c.parent_id && String(c.parent_id) === String(d.topcat)) ? '<small class="hint">No subcategories yet — use + to add one.</small>' : ''}`)}
+          ${fld('Brand', `<input data-k="brand" name="brand" list="brandlist" placeholder="Type a brand name…" value="${esc(d.brand)}" aria-describedby="brandhint"><datalist id="brandlist">${meta.brands.map(b => `<option value="${esc(b.name)}">`).join('')}</datalist><small class="hint" id="brandhint">Start typing to pick an existing brand, or type a new name — it will be saved.</small>`)}
           ${fld('Model', inp('model', d.model))}
           ${fld('Key features / highlights', `<textarea data-k="key_features" rows="3" placeholder="One per line">${esc(d.key_features)}</textarea>`)}
           ${fld('Description', `<textarea data-k="description" rows="4">${esc(d.description)}</textarea>`)}`;
@@ -144,6 +144,18 @@ const pages = {
         $('#cx').onclick = () => $('#modal').classList.add('hidden');
         if ($('#wback')) $('#wback').onclick = () => { step--; render(); };
         if ($('#wnext')) $('#wnext').onclick = () => { if (validStep()) { step++; render(); } };
+        if (step === 1) {
+          const wireAdd = (btnId, rowId, inpId, parentId, done) => {
+            const b = $('#' + btnId); if (!b) return;
+            b.onclick = () => { $('#' + rowId).classList.remove('hidden'); $('#' + inpId).focus(); };
+            const inp = $('#' + inpId);
+            const add = async () => { const name = inp.value.trim(); if (!name) return; await api('/categories', { method: 'POST', body: { name, parent_id: parentId() } }); meta.categories = (await api('/products/meta')).categories; done(name); render(); };
+            $('#' + inpId + 'add').onclick = () => tryit(add);
+            inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tryit(add); } };
+          };
+          wireAdd('waddcat', 'rowcat', 'newcat', () => null, name => { const c = meta.categories.find(x => x.name === name && !x.parent_id); if (c) { d.topcat = String(c.id); d.subcat = ''; } });
+          wireAdd('waddsub', 'rowsub', 'newsub', () => d.topcat || null, name => { const c = meta.categories.find(x => x.name === name && String(x.parent_id) === String(d.topcat)); if (c) d.subcat = String(c.id); });
+        }
         if (step === 2) wireImages();
       }
       $('#modal').classList.remove('hidden');

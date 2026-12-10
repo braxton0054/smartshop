@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0e8a44"><meta name="description" content="SmartShop — browse products and order in seconds on WhatsApp."><title>SmartShop — Shop</title><link rel="stylesheet" href="style.css?v=11"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0e8a44"><meta name="description" content="SmartShop — browse products and order in seconds on WhatsApp."><title>SmartShop — Shop</title><link rel="stylesheet" href="style.css?v=13"></head><body>
 <a class="skip" href="#shop">Skip to products</a>
 <header class="hhead"><span class="mark"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8h15l-1.5 9h-12z"/><path d="M6 8L5 4H2"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span><span class="hbrand" id="hbrand">SmartShop</span><nav aria-label="Primary"><a href="#shop">Products</a><a href="/admin">Admin</a></nav><a id="wabtn" class="btn sm hidden" href="#" target="_blank" rel="noopener">WhatsApp</a></header>
 <section class="hero">
@@ -14,5 +14,13 @@
 <p id="hempty" class="empty hidden">No products match — try a different search.</p>
 </main>
 <footer class="hfoot"><span>© SmartShop</span><a href="/terms.html">Terms &amp; Conditions</a><a href="/admin">Admin login</a></footer>
+<div id="omodal" class="hidden"><div class="card modal"><button type="button" id="oclose" class="mclose" aria-label="Close dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><h2 id="otitle">Order</h2><form id="oform">
+<label>Your name<input name="name" autocomplete="name" required></label>
+<label>M-Pesa phone number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="07…" required></label>
+<label>Email for invoice<input name="email" type="email" autocomplete="email" placeholder="you@example.com"></label>
+<label>Delivery address<input name="address" autocomplete="street-address" required></label>
+<label>Quantity<input name="qty" type="number" inputmode="numeric" min="1" value="1" required></label>
+<p class="hint" id="osummary"></p><p class="err" id="oerr" role="alert"></p>
+<button class="btn" id="osubmit">Send M-Pesa prompt</button></form></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="home.js?v=11"></script></body></html>
+<script src="home.js?v=13"></script></body></html>

@@ -15,7 +15,7 @@ function draw() {
     return `<article class="card pcard"><div class="pimg">${img ? `<img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy" width="640" height="400">` : ''}${disc ? `<span class="tag pdisc">-${disc}%</span>` : ''}</div>
     <div class="pbody"><p class="pcat">${esc(p.category || '')}</p><h3>${esc(p.name)}</h3>${p.brand ? `<p class="pbrand">${esc(p.brand)}${p.model ? ' · ' + esc(p.model) : ''}</p>` : ''}
     <p class="pprice">${kes(p.price)}${disc ? ` <s>${kes(p.compare_at_price)}</s>` : ''}</p>
-    ${wa ? `<a class="btn order" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${msg}">Order on WhatsApp</a>` : '<span class="hint">Chat us on WhatsApp to order</span>'}</div></article>`;
+    <button type="button" class="btn order" data-o="${p.id}" ${p.available > 0 ? '' : 'disabled'}>${p.available > 0 ? 'Order now' : 'Out of stock'}</button>${wa ? `<a class="btn ghost order" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${msg}">Ask on WhatsApp</a>` : '<span class="hint">Chat us on WhatsApp to order</span>'}</div></article>`;
   }).join('');
 }
 async function load() {
@@ -35,5 +35,32 @@ async function load() {
   if (wa) { wb.href = `https://wa.me/${wa}?text=${encodeURIComponent('Hi ' + (meta.business_name || 'SmartShop') + ', I have a question')}`; wb.classList.remove('hidden'); }
   draw();
 }
+let orderProd = null;
+function openOrder(id) {
+  const p = products.find(x => x.id == id); if (!p) return;
+  orderProd = p;
+  $('#otitle').textContent = 'Order — ' + p.name;
+  $('#osummary').textContent = `${kes(p.price)}${p.compare_at_price && +p.compare_at_price > +p.price ? ` (was ${kes(p.compare_at_price)})` : ''} · ${p.available} in stock`;
+  $('#oerr').textContent = '';
+  $('#omodal').classList.remove('hidden');
+  if (matchMedia('(pointer:fine)').matches) $('#oform').querySelector('input')?.focus();
+}
+$('#hgrid').onclick = e => { const b = e.target.closest('[data-o]'); if (b) openOrder(+b.dataset.o); };
+$('#oclose').onclick = () => $('#omodal').classList.add('hidden');
+$('#omodal').addEventListener('click', e => { if (e.target.id === 'omodal') e.currentTarget.classList.add('hidden'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#omodal').classList.add('hidden'); });
+$('#oform').onsubmit = async e => {
+  e.preventDefault();
+  const fd = new FormData(e.target), btn = $('#osubmit'), old = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Sending…'; $('#oerr').textContent = '';
+  try {
+    const r = await fetch('/api/public/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product_id: orderProd.id, qty: fd.get('qty'), name: fd.get('name'), phone: fd.get('phone'), email: fd.get('email'), address: fd.get('address') }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Could not place order');
+    $('#omodal').classList.add('hidden'); e.target.reset();
+    const t = $('#toast'); t.textContent = d.message; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 6000);
+  } catch (err) { $('#oerr').textContent = err.message; }
+  finally { btn.disabled = false; btn.textContent = old; }
+};
 $('#hq').addEventListener('input', draw);
-load().catch(() => { $('#hgrid').innerHTML = '<div class="card"><p class="empty">Could not load products — please refresh.</p></div>'; });
+load().then(() => { const m = location.hash.match(/^#order-(\d+)$/); if (m) openOrder(+m[1]); }).catch(() => { $('#hgrid').innerHTML = '<div class="card"><p class="empty">Could not load products — please refresh.</p></div>'; });

@@ -2,7 +2,8 @@ const router = require('express').Router();
 const jwt = require('jsonwebtoken'), bcrypt = require('bcryptjs'), multer = require('multer'), crypto = require('crypto');
 const { S3Client, PutObjectCommand, ListObjectsV2Command } = require('@aws-sdk/client-s3');
 const { q, tx } = require('../db');
-const { audit, httpError, bus } = require('../util');
+const { audit, httpError, bus, normPhone } = require('../util');
+const rate = require('express-rate-limit');
 const orders = require('../orders');
 const wa = require('../whatsapp');
 const h = fn => (req, res, next) => fn(req, res).catch(next);
@@ -22,7 +23,7 @@ router.post('/auth/logout', (req, res) => { res.clearCookie('tok'); res.json({ o
 // ---- public storefront (no auth): published products + shop meta for the home page
 router.get('/public/products', h(async (req, res) => {
   res.set('Cache-Control', 'public, max-age=60');
-  res.json((await q(`select p.id,p.name,p.price,p.compare_at_price,p.image_url,p.condition,p.model,b.name brand,c.name category,(select coalesce(jsonb_agg(url order by position),'[]'::jsonb) from product_images pi where pi.product_id=p.id) images,(select coalesce(jsonb_object_agg(key,value),'{}'::jsonb) from product_attributes pa where pa.product_id=p.id) attributes from products p left join categories c on c.id=p.category_id left join brands b on b.id=p.brand_id where p.active and p.status='published' order by p.id desc limit 300`)).rows);
+  res.json((await q(`select p.id,p.name,p.price,p.compare_at_price,p.image_url,p.condition,p.model,p.stock-p.reserved available,b.name brand,c.name category,(select coalesce(jsonb_agg(url order by position),'[]'::jsonb) from product_images pi where pi.product_id=p.id) images,(select coalesce(jsonb_object_agg(key,value),'{}'::jsonb) from product_attributes pa where pa.product_id=p.id) attributes from products p left join categories c on c.id=p.category_id left join brands b on b.id=p.brand_id where p.active and p.status='published' order by p.id desc limit 300`)).rows);
 }));
 router.get('/public/meta', h(async (req, res) => {
   res.set('Cache-Control', 'public, max-age=60');
@@ -31,6 +32,27 @@ router.get('/public/meta', h(async (req, res) => {
   let phone = get('support_phone');
   if (!phone) { try { phone = await wa.sessionPhone(); } catch {} }
   res.json({ business_name: get('business_name') || 'SmartShop', support_phone: phone, delivery_fee: get('delivery_fee') || '0' });
+}));
+// Web order form (storefront): validates server-side (price/stock from DB, never the client),
+// upserts the customer by phone, then reuses the same checkout/STK flow as the WhatsApp agent.
+router.post('/public/order', rate({ windowMs: 3600000, max: 10 }), h(async (req, res) => {
+  const b = req.body || {};
+  const p = (await q(`select id,name,price,stock-reserved available from products where id=$1 and active and status='published'`, [parseInt(b.product_id, 10)])).rows[0];
+  if (!p) throw httpError(404, 'Product not found');
+  const qty = parseInt(b.qty, 10) || 1;
+  if (!(qty >= 1) || qty > 50) throw httpError(400, 'Invalid quantity');
+  if (qty > p.available) throw httpError(400, `Only ${p.available} available`);
+  const phone = normPhone(b.phone); if (!phone) throw httpError(400, 'Invalid M-Pesa phone number (use 07XXXXXXXX)');
+  const email = String(b.email || '').trim().slice(0, 200);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, 'Invalid email for the invoice');
+  const address = String(b.address || '').trim(); if (address.length < 5) throw httpError(400, 'Delivery address is too short');
+  const name = String(b.name || '').trim().slice(0, 120) || 'Customer';
+  const cust = (await q(`insert into customers(phone,name,address,last_seen_at) values($1,$2,$3,now()) on conflict(phone) do update set name=coalesce(excluded.name,customers.name),address=excluded.address,last_seen_at=now() returning id`, [phone, name, address.slice(0, 300)])).rows[0];
+  await q(`insert into cart_items(customer_id,product_id,qty) values($1,$2,$3) on conflict(customer_id,product_id) do update set qty=$3`, [cust.id, p.id, qty]);
+  let order;
+  try { order = await orders.checkout({ customerId: cust.id, phone, address: address.slice(0, 300), name, email: email || null }); }
+  catch (e) { throw httpError(400, e.message); }
+  res.json({ ok: true, order_id: order.id, total: order.total, phone, email: email || null, message: `STK push sent to ${phone}. Enter your M-Pesa PIN to pay.${email ? ` Invoice will be emailed to ${email}.` : ''}` });
 }));
 router.use(auth);
 router.get('/auth/me', (req, res) => res.json(req.user));
